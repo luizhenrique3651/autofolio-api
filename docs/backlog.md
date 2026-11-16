@@ -64,6 +64,7 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 |---|---|---|---|---|
 | 23 | Retomar o fluxo `feature/AF-XXX` → PR → `develop` (hoje as tasks são commitadas direto na `develop`) | Média | Próxima task | Aberto |
 | 24 | Branch de produção `master` x `main` do roadmap (AF-001): decidir renomear ou manter | Baixa | Antes da AF-043 (CI) | Aberto |
+| 30 | Padrão de nome `given_when_then` só no `VehicleServiceTest` (42 testes) x `should*` no resto (~200). Decisão do dono: adotar nos testes novos e migrar os antigos quando tocados, ou manter só nessa classe. Ao decidir, emendar ADR-001 §6 | Baixa | AF-019 / manutenção | Aberto |
 
 ## Histórico (feito)
 

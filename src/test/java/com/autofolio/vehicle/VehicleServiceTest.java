@@ -45,6 +45,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -68,7 +69,7 @@ class VehicleServiceTest {
     private static final Clock CLOCK =
             Clock.fixed(Instant.parse("2026-11-08T12:00:00Z"), ZoneOffset.UTC);
     private static final UUID USER_ID = UUID.randomUUID();
-
+    private static final UUID OTHER_USER_ID = UUID.randomUUID();
     private static final UUID VEHICLE_ID = UUID.randomUUID();
 
     @Mock
@@ -107,7 +108,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Cria DRAFT do usuário, normaliza textos e loga userId e vehicleId")
-    void shouldCreateDraft(CapturedOutput output) {
+    void givenValidRequest_whenCreate_thenSavesDraftOfUserAndLogs(CapturedOutput output) {
         echoSave();
 
         var response = service.create(USER_ID, request(2020, 2021));
@@ -132,7 +133,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Mantém a descrição informada, sem espaços nas pontas")
-    void shouldKeepDescription() {
+    void givenPaddedDescription_whenCreate_thenKeepsStrippedDescription() {
         echoSave();
         var withDescription = new CreateVehicleRequest("Fiat", "Uno", 2010, 2010, 0, "Branco",
                 "1.0", TransmissionType.MANUAL, FuelType.FLEX, VehicleCondition.GOOD,
@@ -146,7 +147,7 @@ class VehicleServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {1900, 2026})
     @DisplayName("yearFab nos limites (1900 e ano atual) é aceito")
-    void shouldAcceptYearFabBounds(int yearFab) {
+    void givenYearFabAtBounds_whenCreate_thenAccepts(int yearFab) {
         echoSave();
 
         assertThatCode(() -> service.create(USER_ID, request(yearFab, yearFab)))
@@ -156,7 +157,8 @@ class VehicleServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {1899, 2027, 0, -5})
     @DisplayName("yearFab fora de 1900..ano atual: 400 no campo yearFab, sem gravar, com WARN")
-    void shouldRejectYearFab(int yearFab, CapturedOutput output) {
+    void givenBadYearFab_whenCreate_thenThrowsValidationOnYearFab(int yearFab,
+            CapturedOutput output) {
         assertThatThrownBy(() -> service.create(USER_ID, request(yearFab, yearFab)))
                 .isInstanceOfSatisfying(RequestValidationException.class, e -> {
                     assertThat(e.getErrors()).hasSize(1);
@@ -171,7 +173,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("yearMod = fab+1 é aceito, inclusive no ano atual")
-    void shouldAcceptNextModelYear() {
+    void givenYearModNextToFab_whenCreate_thenAccepts() {
         echoSave();
 
         assertThatCode(() -> service.create(USER_ID, request(2026, 2027)))
@@ -181,7 +183,7 @@ class VehicleServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {2019, 2022})
     @DisplayName("yearMod antes de fab ou depois de fab+1: 400 só no campo yearMod")
-    void shouldRejectYearMod(int yearMod) {
+    void givenYearModOutOfRange_whenCreate_thenThrowsValidationOnYearMod(int yearMod) {
         assertThatThrownBy(() -> service.create(USER_ID, request(2020, yearMod)))
                 .isInstanceOfSatisfying(RequestValidationException.class, e -> {
                     assertThat(e.getErrors()).hasSize(1);
@@ -191,7 +193,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("yearFab e yearMod inválidos são reportados juntos")
-    void shouldReportBothYearErrors() {
+    void givenBothYearsInvalid_whenCreate_thenReportsBothErrors() {
         assertThatThrownBy(() -> service.create(USER_ID, request(1899, 2020)))
                 .isInstanceOfSatisfying(RequestValidationException.class, e ->
                         assertThat(e.getErrors()).extracting(FieldValidationError::field)
@@ -201,7 +203,7 @@ class VehicleServiceTest {
     @Test
     @DisplayName("Violação de integridade do banco: WARN com userId e a exceção segue para o "
             + "handler global")
-    void shouldLogAndRethrowIntegrityViolation(CapturedOutput output) {
+    void givenDatabaseViolation_whenCreate_thenLogsAndRethrows(CapturedOutput output) {
         var failure = new DataIntegrityViolationException("x");
         when(vehicleRepository.saveAndFlush(any(Vehicle.class))).thenThrow(failure);
 
@@ -214,7 +216,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Virada de ano: 31/12 22h em São Paulo já é 01/01 em UTC, e o teto segue 2026")
-    void shouldUseBusinessZoneAtNewYear() {
+    void givenUtcNewYearBeforeLocalMidnight_whenCreate_thenUsesBusinessZoneYear() {
         echoSave();
         // 2027-01-01T01:00Z = 2026-12-31 22:00 em São Paulo
         var newYearService = serviceAt(Clock.fixed(Instant.parse("2027-01-01T01:00:00Z"),
@@ -229,7 +231,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Depois da meia-noite em São Paulo o teto passa a ser o ano novo")
-    void shouldAcceptNewYearAfterLocalMidnight() {
+    void givenLocalNewYear_whenCreate_thenAcceptsNewYear() {
         echoSave();
         // 2027-01-01T03:00Z = 2027-01-01 00:00 em São Paulo
         var newYearService = serviceAt(Clock.fixed(Instant.parse("2027-01-01T03:00:00Z"),
@@ -259,7 +261,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Lista com paginação e ordenação padrão (createdAt desc, id como desempate)")
-    void shouldListWithDefaultSort() {
+    void givenDefaultSort_whenList_thenReturnsPageWithIdTieBreak() {
         var vehicle = Vehicle.builder().id(UUID.randomUUID()).userId(USER_ID).brand("Fiat")
                 .model("Uno").color("Branco").engine("1.0").transmission(TransmissionType.MANUAL)
                 .fuel(FuelType.FLEX).condition(VehicleCondition.GOOD)
@@ -286,10 +288,12 @@ class VehicleServiceTest {
                         tuple("id", Sort.Direction.ASC));
     }
 
-    @Test
-    @DisplayName("sort nulo ou vazio usa o padrão createdAt,desc")
-    void shouldFallbackToDefaultSort() {
-        var order = captureList(null).getSort().getOrderFor("createdAt");
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "  ")
+    @DisplayName("sort nulo, vazio ou em branco usa o padrão createdAt,desc")
+    void givenBlankSort_whenList_thenUsesDefaultSort(String sort) {
+        var order = captureList(sort).getSort().getOrderFor("createdAt");
         assertThat(order).isNotNull();
         assertThat(order.getDirection()).isEqualTo(Sort.Direction.DESC);
     }
@@ -297,7 +301,8 @@ class VehicleServiceTest {
     @ParameterizedTest
     @CsvSource({"askingPrice,asc,ASC", "km,desc,DESC", "km,,ASC", "createdAt,DESC,DESC"})
     @DisplayName("Ordenação da whitelist; sem direção, asc; direção sem diferenciar maiúsculas")
-    void shouldAcceptWhitelistedSort(String field, String direction, Sort.Direction expected) {
+    void givenAllowedSort_whenList_thenAppliesSort(String field, String direction,
+            Sort.Direction expected) {
         var order = captureList(direction == null ? field : field + "," + direction)
                 .getSort().getOrderFor(field);
         assertThat(order).isNotNull();
@@ -308,7 +313,7 @@ class VehicleServiceTest {
     @ValueSource(strings = {"price,asc", "userId,desc", "km,sideways", "km,asc,extra", ",asc",
         "user_id"})
     @DisplayName("sort fora da whitelist ou malformado: 400 e o banco não é consultado")
-    void shouldRejectInvalidSort(String sort) {
+    void givenInvalidSort_whenList_thenThrowsValidation(String sort) {
         assertThatThrownBy(() -> list(null, null, null, null, 0, 12, sort))
                 .isInstanceOfSatisfying(RequestValidationException.class, e ->
                         assertThat(e.getErrors()).extracting(FieldValidationError::field)
@@ -320,7 +325,7 @@ class VehicleServiceTest {
     @ParameterizedTest
     @CsvSource({"-1,12,page", "0,0,size", "0,51,size", "0,-5,size"})
     @DisplayName("page negativo e size fora de 1..50: 400 com o campo")
-    void shouldRejectInvalidPaging(int page, int size, String field) {
+    void givenInvalidPaging_whenList_thenThrowsValidation(int page, int size, String field) {
         var defaultSort = VehicleService.DEFAULT_SORT;
         assertThatThrownBy(() -> list(null, null, null, null, page, size,
                 defaultSort)).isInstanceOfSatisfying(RequestValidationException.class,
@@ -331,7 +336,7 @@ class VehicleServiceTest {
     @ParameterizedTest
     @CsvSource({"50000000,50", "2147483647,2", "43000000,50"})
     @DisplayName("Offset (page * size) acima de Integer.MAX_VALUE: 400 em page, sem banco")
-    void shouldRejectOffsetOverflow(int page, int size) {
+    void givenOffsetOverflow_whenList_thenThrowsValidationOnPage(int page, int size) {
         assertThatThrownBy(() -> list(null, null, null, null, page, size,
                 VehicleService.DEFAULT_SORT))
                 .isInstanceOfSatisfying(RequestValidationException.class, e ->
@@ -343,7 +348,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Último offset válido (page * size = Integer.MAX_VALUE - 1) é aceito")
-    void shouldAcceptLargestOffset() {
+    void givenLargestValidOffset_whenList_thenAccepts() {
         when(vehicleRepository.findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
                 any(Pageable.class))).thenReturn(Page.empty());
         assertThatCode(() -> list(null, null, null, null, 2_147_483_646, 1,
@@ -352,7 +357,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("size = 50 (máximo) é aceito")
-    void shouldAcceptMaxSize() {
+    void givenMaxSize_whenList_thenAccepts() {
         when(vehicleRepository.findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
                 any(Pageable.class))).thenReturn(Page.empty());
         assertThatCode(() -> list(null, null, null, null, 0, 50,
@@ -361,7 +366,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("minPrice maior que maxPrice: 400 e todos os erros juntos")
-    void shouldRejectInvertedPriceRange(CapturedOutput output) {
+    void givenInvertedPriceRange_whenList_thenThrowsAllErrors(CapturedOutput output) {
         assertThatThrownBy(() -> list(null, null, BigDecimal.TEN,
                 BigDecimal.ONE, -1, 12, "x"))
                 .isInstanceOfSatisfying(RequestValidationException.class, e ->
@@ -372,7 +377,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Filtros opcionais em branco (brand vazio) são ignorados sem erro")
-    void shouldIgnoreBlankBrand() {
+    void givenBlankBrand_whenList_thenIgnoresFilter() {
         when(vehicleRepository.findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
                 any(Pageable.class))).thenReturn(Page.empty());
         assertThatCode(() -> list(null, "  ", null, null, 0, 12,
@@ -395,7 +400,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Detalhe: devolve fotos, despesas e custo total somado no banco")
-    void shouldGetDetail() {
+    void givenOwnedVehicle_whenGet_thenReturnsDetailWithTotalCost() {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(stored(VehicleStatus.FOR_SALE)));
         when(photoRepository.findByVehicleIdOrderByPositionAscIdAsc(VEHICLE_ID))
@@ -416,7 +421,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Detalhe sem despesas: custo total zero")
-    void shouldDefaultTotalCostToZero() {
+    void givenNoExpenses_whenGet_thenTotalCostIsZero() {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(stored(VehicleStatus.DRAFT)));
 
@@ -425,7 +430,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("Detalhe de veículo inexistente, removido ou alheio: 404 com WARN sem PII")
-    void shouldNotFoundOnGet(CapturedOutput output) {
+    void givenMissingVehicle_whenGet_thenThrowsNotFound(CapturedOutput output) {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.empty());
 
@@ -438,7 +443,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PUT: trava a linha, aplica todos os campos normalizados e mantém o status")
-    void shouldUpdateAllFields(CapturedOutput output) {
+    void givenOwnedVehicle_whenUpdate_thenAppliesFieldsAndKeepsStatus(CapturedOutput output) {
         var vehicle = stored(VehicleStatus.RESERVED);
         when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(vehicle));
@@ -457,7 +462,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PUT em veículo SOLD: 409, WARN com userId, vehicleId e status, sem salvar")
-    void shouldRejectUpdateOfSoldVehicle(CapturedOutput output) {
+    void givenSoldVehicle_whenUpdate_thenThrowsConflict(CapturedOutput output) {
         when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(stored(VehicleStatus.SOLD)));
 
@@ -470,7 +475,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PUT com ano inválido: log de Edição com userId e vehicleId")
-    void shouldLogEditionOnInvalidYear(CapturedOutput output) {
+    void givenInvalidYear_whenUpdate_thenLogsEdition(CapturedOutput output) {
         assertThatThrownBy(() -> service.update(USER_ID, VEHICLE_ID, request(1899, 1899)))
                 .isInstanceOf(RequestValidationException.class);
         assertThat(output.getOut()).contains("Edição de veículo recusada")
@@ -480,7 +485,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PUT com ano inválido: 400 sem tocar o banco")
-    void shouldValidateYearsOnUpdate() {
+    void givenInvalidYear_whenUpdate_thenDoesNotTouchRepository() {
         assertThatThrownBy(() -> service.update(USER_ID, VEHICLE_ID, request(1899, 1899)))
                 .isInstanceOf(RequestValidationException.class);
         verifyNoInteractions(vehicleRepository);
@@ -488,7 +493,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PUT de veículo inexistente, removido ou alheio: 404")
-    void shouldNotFoundOnUpdate() {
+    void givenMissingVehicle_whenUpdate_thenThrowsNotFound() {
         when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.empty());
 
@@ -499,7 +504,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PUT: violação do banco é logada com userId e relançada")
-    void shouldLogIntegrityViolationOnUpdate(CapturedOutput output) {
+    void givenDatabaseViolation_whenUpdate_thenLogsAndRethrows(CapturedOutput output) {
         var vehicle = stored(VehicleStatus.DRAFT);
         when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(vehicle));
@@ -514,7 +519,7 @@ class VehicleServiceTest {
     @ParameterizedTest
     @CsvSource({"DRAFT,FOR_SALE", "FOR_SALE,RESERVED", "RESERVED,FOR_SALE"})
     @DisplayName("PATCH status: transições permitidas fazem UPDATE condicional ao status lido")
-    void shouldChangeStatus(VehicleStatus from, VehicleStatus to) {
+    void givenAllowedMove_whenChangeStatus_thenUpdatesStatus(VehicleStatus from, VehicleStatus to) {
         var before = stored(from);
         var after = stored(to);
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
@@ -532,7 +537,7 @@ class VehicleServiceTest {
         "FOR_SALE,SOLD", "FOR_SALE,FOR_SALE", "RESERVED,DRAFT", "RESERVED,SOLD",
         "RESERVED,RESERVED", "SOLD,DRAFT", "SOLD,FOR_SALE", "SOLD,RESERVED", "SOLD,SOLD"})
     @DisplayName("PATCH status: transição inválida (inclusive SOLD) é 409 e não escreve")
-    void shouldRejectInvalidTransition(VehicleStatus from, VehicleStatus to,
+    void givenBadMove_whenChangeStatus_thenThrowsConflict(VehicleStatus from, VehicleStatus to,
             CapturedOutput output) {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(stored(from)));
@@ -545,7 +550,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PATCH status para SOLD explica que só a venda faz isso")
-    void shouldExplainSoldTransition() {
+    void givenTargetSold_whenChangeStatus_thenMessageMentionsSale() {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(stored(VehicleStatus.RESERVED)));
 
@@ -555,7 +560,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PATCH status de veículo inexistente, removido ou alheio: 404")
-    void shouldNotFoundOnChangeStatus() {
+    void givenMissingVehicle_whenChangeStatus_thenThrowsNotFound() {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.empty());
 
@@ -565,7 +570,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("PATCH status em corrida: status mudou no meio = 409; removido no meio = 404")
-    void shouldHandleStatusRace(CapturedOutput output) {
+    void givenLostRace_whenChangeStatus_thenConflictOrNotFound(CapturedOutput output) {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(stored(VehicleStatus.DRAFT)))
                 .thenReturn(Optional.of(stored(VehicleStatus.FOR_SALE)))
@@ -582,7 +587,7 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("DELETE de DRAFT: soft delete condicional, loga userId e vehicleId")
-    void shouldSoftDeleteDraft(CapturedOutput output) {
+    void givenDraftVehicle_whenDelete_thenSoftDeletes(CapturedOutput output) {
         when(vehicleRepository.softDeleteDraft(eq(VEHICLE_ID), eq(USER_ID),
                 any(OffsetDateTime.class))).thenReturn(1);
 
@@ -595,7 +600,7 @@ class VehicleServiceTest {
     @ParameterizedTest
     @EnumSource(value = VehicleStatus.class, names = "DRAFT", mode = EnumSource.Mode.EXCLUDE)
     @DisplayName("DELETE fora de DRAFT: 409")
-    void shouldRejectDeleteOutsideDraft(VehicleStatus status, CapturedOutput output) {
+    void givenNonDraft_whenDelete_thenThrowsConflict(VehicleStatus status, CapturedOutput output) {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.of(stored(status)));
 
@@ -606,11 +611,68 @@ class VehicleServiceTest {
 
     @Test
     @DisplayName("DELETE de veículo inexistente, removido ou alheio: 404")
-    void shouldNotFoundOnDelete() {
+    void givenMissingVehicle_whenDelete_thenThrowsNotFound() {
         when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.delete(USER_ID, VEHICLE_ID))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    // ---- Veículo de outro usuário: 404, igual a inexistente (ADR-003)
+
+    @Test
+    @DisplayName("Veículo de outro usuário no GET: busca pelo dono e responde 404")
+    void givenVehicleOfAnotherUser_whenGet_thenThrowsNotFound() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, OTHER_USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.get(OTHER_USER_ID, VEHICLE_ID))
+                .isInstanceOf(EntityNotFoundException.class);
+        verify(vehicleRepository).findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, OTHER_USER_ID);
+    }
+
+    @Test
+    @DisplayName("Veículo de outro usuário no PUT: 404 e nada é salvo")
+    void givenVehicleOfAnotherUser_whenUpdate_thenThrowsNotFound() {
+        when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, OTHER_USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(OTHER_USER_ID, VEHICLE_ID, request(2020, 2021)))
+                .isInstanceOf(EntityNotFoundException.class);
+        verify(vehicleRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("Veículo de outro usuário no PATCH de status: 404 e nada é escrito")
+    void givenVehicleOfAnotherUser_whenChangeStatus_thenThrowsNotFound() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, OTHER_USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.changeStatus(OTHER_USER_ID, VEHICLE_ID,
+                VehicleStatus.FOR_SALE)).isInstanceOf(EntityNotFoundException.class);
+        verify(vehicleRepository, never()).updateStatus(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Veículo de outro usuário no DELETE: 404, não 409")
+    void givenVehicleOfAnotherUser_whenDelete_thenThrowsNotFound() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, OTHER_USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(OTHER_USER_ID, VEHICLE_ID))
+                .isInstanceOf(EntityNotFoundException.class);
+        verify(vehicleRepository).softDeleteDraft(eq(VEHICLE_ID), eq(OTHER_USER_ID),
+                any(OffsetDateTime.class));
+    }
+
+    @Test
+    @DisplayName("DELETE de veículo SOLD: 409 e a mensagem manda usar rascunho")
+    void givenSoldVehicle_whenDelete_thenThrowsConflict() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(stored(VehicleStatus.SOLD)));
+
+        assertThatThrownBy(() -> service.delete(USER_ID, VEHICLE_ID))
+                .isInstanceOf(DataConflictException.class).hasMessageContaining("DRAFT");
     }
 }
