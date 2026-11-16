@@ -3,24 +3,31 @@ package com.autofolio.vehicle;
 import com.autofolio.config.BusinessProperties;
 import com.autofolio.shared.exception.FieldValidationError;
 import com.autofolio.shared.exception.RequestValidationException;
+import com.autofolio.shared.web.PageResponse;
 import com.autofolio.vehicle.domain.Vehicle;
 import com.autofolio.vehicle.domain.VehicleStatus;
 import com.autofolio.vehicle.dto.CreateVehicleRequest;
+import com.autofolio.vehicle.dto.VehicleListDto;
+import com.autofolio.vehicle.dto.VehicleListFilter;
 import com.autofolio.vehicle.dto.VehicleResponse;
 import com.autofolio.vehicle.repository.VehicleRepository;
 import java.time.Clock;
 import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Cadastro de veículos do usuário autenticado.
+ * Cadastro e listagem de veículos do usuário autenticado.
  */
 @Slf4j
 @Service
@@ -28,6 +35,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class VehicleService {
 
     static final int MIN_YEAR_FAB = 1900;
+    static final int MAX_PAGE_SIZE = 50;
+    static final String DEFAULT_SORT = "createdAt,desc";
+
+    // Whitelist do ?sort=: nome público -> campo da entidade (askingPrice é a coluna price)
+    private static final Map<String, String> SORT_FIELDS = Map.of(
+            "createdAt", "createdAt", "askingPrice", "askingPrice", "km", "km");
 
     private final VehicleRepository vehicleRepository;
     private final Clock clock;
@@ -67,6 +80,59 @@ public class VehicleService {
         }
         log.info("Veículo criado (userId={}, vehicleId={})", userId, saved.getId());
         return VehicleResponse.from(saved);
+    }
+
+    /**
+     * Lista os veículos ativos do usuário (nunca de outro dono, ADR-003) com filtros opcionais,
+     * paginação e ordenação restrita à whitelist. Parâmetro inválido vira 400.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<VehicleListDto> list(UUID userId, VehicleListFilter filter) {
+        var page = filter.page();
+        var size = filter.size();
+        var minPrice = filter.minPrice();
+        var maxPrice = filter.maxPrice();
+        var errors = new ArrayList<FieldValidationError>();
+        if (page < 0) {
+            errors.add(new FieldValidationError("page", "Página deve ser maior ou igual a 0."));
+        } else if ((long) page * size > Integer.MAX_VALUE) {
+            // O offset vai para o banco como int: acima disso o Spring Data estoura (500)
+            errors.add(new FieldValidationError("page", "Página fora do limite suportado."));
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            errors.add(new FieldValidationError("size",
+                    "Tamanho da página deve estar entre 1 e " + MAX_PAGE_SIZE + "."));
+        }
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            errors.add(new FieldValidationError("minPrice",
+                    "Preço mínimo não pode ser maior que o máximo."));
+        }
+        var parsedSort = parseSort(filter.sort(), errors);
+        if (!errors.isEmpty()) {
+            log.warn("Listagem de veículos recusada: {} (userId={})",
+                    errors.stream().map(FieldValidationError::field).toList(), userId);
+            throw new RequestValidationException(List.copyOf(errors));
+        }
+        var spec = VehicleSpecifications.of(userId, filter.status(),
+                blankToNull(filter.brand()), minPrice, maxPrice);
+        // id como desempate: paginação estável quando o campo de ordenação repete
+        var pageable = PageRequest.of(page, size, parsedSort.and(Sort.by("id")));
+        return PageResponse.from(vehicleRepository.findAll(spec, pageable), VehicleListDto::from);
+    }
+
+    // "campo[,asc|desc]" com campo na whitelist; sem direção, asc
+    private static Sort parseSort(String sort, List<FieldValidationError> errors) {
+        var parts = (sort == null || sort.isBlank() ? DEFAULT_SORT : sort).split(",", -1);
+        var field = SORT_FIELDS.get(parts[0].strip());
+        var direction = parts.length == 1 ? "asc" : parts[1].strip().toLowerCase(Locale.ROOT);
+        if (field == null || parts.length > 2
+                || !(direction.equals("asc") || direction.equals("desc"))) {
+            errors.add(new FieldValidationError("sort", "Ordenação inválida. Use "
+                    + String.join(", ", SORT_FIELDS.keySet().stream().sorted().toList())
+                    + " seguido de ,asc ou ,desc."));
+            return Sort.unsorted();
+        }
+        return Sort.by(Sort.Direction.fromString(direction), field);
     }
 
     // yearFab entre 1900 e o ano atual; yearMod é o ano de fabricação ou o seguinte (regra do

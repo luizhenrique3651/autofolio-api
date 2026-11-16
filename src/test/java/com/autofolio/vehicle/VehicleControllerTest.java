@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -16,11 +17,14 @@ import com.autofolio.config.SecurityConfig;
 import com.autofolio.shared.exception.FieldValidationError;
 import com.autofolio.shared.exception.GlobalExceptionHandler;
 import com.autofolio.shared.exception.RequestValidationException;
+import com.autofolio.shared.web.PageResponse;
 import com.autofolio.vehicle.domain.FuelType;
 import com.autofolio.vehicle.domain.TransmissionType;
 import com.autofolio.vehicle.domain.VehicleCondition;
 import com.autofolio.vehicle.domain.VehicleStatus;
 import com.autofolio.vehicle.dto.CreateVehicleRequest;
+import com.autofolio.vehicle.dto.VehicleListDto;
+import com.autofolio.vehicle.dto.VehicleListFilter;
 import com.autofolio.vehicle.dto.VehicleResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -49,7 +53,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @WebMvcTest(VehicleController.class)
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
-@DisplayName("Testes de Controller - POST /vehicles")
+@DisplayName("Testes de Controller - /vehicles")
 class VehicleControllerTest {
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -198,5 +202,73 @@ class VehicleControllerTest {
         send(validBody())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("yearFab"));
+    }
+
+    @Test
+    @DisplayName("GET: repassa filtros, paginação e sort ao service e devolve PageResponse")
+    void shouldList() throws Exception {
+        var id = UUID.randomUUID();
+        var item = new VehicleListDto(id, VehicleStatus.FOR_SALE, "Fiat", "Uno", 2010, 2010, 100,
+                "Branco", TransmissionType.MANUAL, FuelType.FLEX, VehicleCondition.GOOD,
+                new BigDecimal("15000.00"), OffsetDateTime.now());
+        when(vehicleService.list(USER_ID, new VehicleListFilter(VehicleStatus.FOR_SALE, "Fiat",
+                new BigDecimal("1000"), new BigDecimal("20000"), 1, 5, "km,asc")))
+                .thenReturn(new PageResponse<>(List.of(item), 1, 5, 6, 2));
+
+        mockMvc.perform(get("/api/v1/vehicles").with(auth()).param("status", "FOR_SALE")
+                        .param("brand", "Fiat").param("minPrice", "1000")
+                        .param("maxPrice", "20000").param("page", "1").param("size", "5")
+                        .param("sort", "km,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.content[0].userId").doesNotExist())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(5))
+                .andExpect(jsonPath("$.totalElements").value(6))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    @DisplayName("GET sem parâmetros: padrões page 0, size 12, sort createdAt,desc")
+    void shouldListWithDefaults() throws Exception {
+        when(vehicleService.list(USER_ID,
+                new VehicleListFilter(null, null, null, null, 0, 12, "createdAt,desc")))
+                .thenReturn(new PageResponse<>(List.of(), 0, 12, 0, 0));
+
+        mockMvc.perform(get("/api/v1/vehicles").with(auth()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"status,XYZ", "minPrice,abc", "page,x", "size,1.5"})
+    @DisplayName("GET com parâmetro de tipo errado: 400 com errors, sem chamar o service")
+    void shouldRejectTypeMismatch(String name, String value) throws Exception {
+        mockMvc.perform(get("/api/v1/vehicles").with(auth()).param(name, value))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors[0].field").value(name))
+                .andExpect(jsonPath("$.errors[0].message").isNotEmpty());
+        verifyNoInteractions(vehicleService);
+    }
+
+    @Test
+    @DisplayName("GET: 400 do service (sort inválido) vira ProblemDetail com errors")
+    void shouldMapListServiceValidation() throws Exception {
+        when(vehicleService.list(USER_ID,
+                new VehicleListFilter(null, null, null, null, 0, 12, "price,asc")))
+                .thenThrow(new RequestValidationException(
+                        List.of(new FieldValidationError("sort", "Ordenação inválida."))));
+
+        mockMvc.perform(get("/api/v1/vehicles").with(auth()).param("sort", "price,asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("sort"));
+    }
+
+    @Test
+    @DisplayName("GET sem token: 401")
+    void shouldRequireAuthenticationToList() throws Exception {
+        mockMvc.perform(get("/api/v1/vehicles")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(vehicleService);
     }
 }

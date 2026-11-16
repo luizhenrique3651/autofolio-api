@@ -3,7 +3,9 @@ package com.autofolio.vehicle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,12 +13,15 @@ import static org.mockito.Mockito.when;
 import com.autofolio.config.BusinessProperties;
 import com.autofolio.shared.exception.FieldValidationError;
 import com.autofolio.shared.exception.RequestValidationException;
+import com.autofolio.shared.web.PageResponse;
 import com.autofolio.vehicle.domain.FuelType;
 import com.autofolio.vehicle.domain.TransmissionType;
 import com.autofolio.vehicle.domain.Vehicle;
 import com.autofolio.vehicle.domain.VehicleCondition;
 import com.autofolio.vehicle.domain.VehicleStatus;
 import com.autofolio.vehicle.dto.CreateVehicleRequest;
+import com.autofolio.vehicle.dto.VehicleListDto;
+import com.autofolio.vehicle.dto.VehicleListFilter;
 import com.autofolio.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -24,19 +29,28 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 @DisplayName("Testes Unitários - VehicleService")
@@ -209,5 +223,148 @@ class VehicleServiceTest {
 
         assertThatCode(() -> newYearService.create(USER_ID, request(2027, 2027)))
                 .doesNotThrowAnyException();
+    }
+
+    // ---- Listagem
+
+    private PageResponse<VehicleListDto> list(VehicleStatus status, String brand,
+            BigDecimal minPrice, BigDecimal maxPrice, int page, int size, String sort) {
+        return service.list(USER_ID,
+                new VehicleListFilter(status, brand, minPrice, maxPrice, page, size, sort));
+    }
+
+    private Pageable captureList(String sort) {
+        when(vehicleRepository.findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
+                any(Pageable.class))).thenReturn(Page.empty());
+        list(null, null, null, null, 0, 12, sort);
+        var captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(vehicleRepository).findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
+                captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("Lista com paginação e ordenação padrão (createdAt desc, id como desempate)")
+    void shouldListWithDefaultSort() {
+        var vehicle = Vehicle.builder().id(UUID.randomUUID()).userId(USER_ID).brand("Fiat")
+                .model("Uno").color("Branco").engine("1.0").transmission(TransmissionType.MANUAL)
+                .fuel(FuelType.FLEX).condition(VehicleCondition.GOOD)
+                .askingPrice(BigDecimal.TEN).status(VehicleStatus.FOR_SALE).build();
+        var pageable = PageRequest.of(2, 12);
+        when(vehicleRepository.findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(vehicle), pageable, 25));
+
+        var response = list(VehicleStatus.FOR_SALE, " Fiat ",
+                BigDecimal.ONE, BigDecimal.TEN, 2, 12, VehicleService.DEFAULT_SORT);
+
+        assertThat(response.content()).hasSize(1);
+        assertThat(response.content().getFirst().brand()).isEqualTo("Fiat");
+        assertThat(response.page()).isEqualTo(2);
+        assertThat(response.size()).isEqualTo(12);
+        assertThat(response.totalElements()).isEqualTo(25);
+        assertThat(response.totalPages()).isEqualTo(3);
+        var captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(vehicleRepository).findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
+                captor.capture());
+        assertThat(captor.getValue().getSort().toList()).extracting(Sort.Order::getProperty,
+                Sort.Order::getDirection).containsExactly(
+                        tuple("createdAt", Sort.Direction.DESC),
+                        tuple("id", Sort.Direction.ASC));
+    }
+
+    @Test
+    @DisplayName("sort nulo ou vazio usa o padrão createdAt,desc")
+    void shouldFallbackToDefaultSort() {
+        var order = captureList(null).getSort().getOrderFor("createdAt");
+        assertThat(order).isNotNull();
+        assertThat(order.getDirection()).isEqualTo(Sort.Direction.DESC);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"askingPrice,asc,ASC", "km,desc,DESC", "km,,ASC", "createdAt,DESC,DESC"})
+    @DisplayName("Ordenação da whitelist; sem direção, asc; direção sem diferenciar maiúsculas")
+    void shouldAcceptWhitelistedSort(String field, String direction, Sort.Direction expected) {
+        var order = captureList(direction == null ? field : field + "," + direction)
+                .getSort().getOrderFor(field);
+        assertThat(order).isNotNull();
+        assertThat(order.getDirection()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"price,asc", "userId,desc", "km,sideways", "km,asc,extra", ",asc",
+        "user_id"})
+    @DisplayName("sort fora da whitelist ou malformado: 400 e o banco não é consultado")
+    void shouldRejectInvalidSort(String sort) {
+        assertThatThrownBy(() -> list(null, null, null, null, 0, 12, sort))
+                .isInstanceOfSatisfying(RequestValidationException.class, e ->
+                        assertThat(e.getErrors()).extracting(FieldValidationError::field)
+                                .containsExactly("sort"));
+        verify(vehicleRepository, never()).findAll(
+                ArgumentMatchers.<Specification<Vehicle>>any(), any(Pageable.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,12,page", "0,0,size", "0,51,size", "0,-5,size"})
+    @DisplayName("page negativo e size fora de 1..50: 400 com o campo")
+    void shouldRejectInvalidPaging(int page, int size, String field) {
+        var defaultSort = VehicleService.DEFAULT_SORT;
+        assertThatThrownBy(() -> list(null, null, null, null, page, size,
+                defaultSort)).isInstanceOfSatisfying(RequestValidationException.class,
+                        e -> assertThat(e.getErrors()).extracting(FieldValidationError::field)
+                                .containsExactly(field));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"50000000,50", "2147483647,2", "43000000,50"})
+    @DisplayName("Offset (page * size) acima de Integer.MAX_VALUE: 400 em page, sem banco")
+    void shouldRejectOffsetOverflow(int page, int size) {
+        assertThatThrownBy(() -> list(null, null, null, null, page, size,
+                VehicleService.DEFAULT_SORT))
+                .isInstanceOfSatisfying(RequestValidationException.class, e ->
+                        assertThat(e.getErrors()).extracting(FieldValidationError::field)
+                                .containsExactly("page"));
+        verify(vehicleRepository, never()).findAll(
+                ArgumentMatchers.<Specification<Vehicle>>any(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("Último offset válido (page * size = Integer.MAX_VALUE - 1) é aceito")
+    void shouldAcceptLargestOffset() {
+        when(vehicleRepository.findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
+                any(Pageable.class))).thenReturn(Page.empty());
+        assertThatCode(() -> list(null, null, null, null, 2_147_483_646, 1,
+                VehicleService.DEFAULT_SORT)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("size = 50 (máximo) é aceito")
+    void shouldAcceptMaxSize() {
+        when(vehicleRepository.findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
+                any(Pageable.class))).thenReturn(Page.empty());
+        assertThatCode(() -> list(null, null, null, null, 0, 50,
+                VehicleService.DEFAULT_SORT)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("minPrice maior que maxPrice: 400 e todos os erros juntos")
+    void shouldRejectInvertedPriceRange(CapturedOutput output) {
+        assertThatThrownBy(() -> list(null, null, BigDecimal.TEN,
+                BigDecimal.ONE, -1, 12, "x"))
+                .isInstanceOfSatisfying(RequestValidationException.class, e ->
+                        assertThat(e.getErrors()).extracting(FieldValidationError::field)
+                                .containsExactly("page", "minPrice", "sort"));
+        assertThat(output.getOut()).contains("userId=" + USER_ID);
+    }
+
+    @Test
+    @DisplayName("Filtros opcionais em branco (brand vazio) são ignorados sem erro")
+    void shouldIgnoreBlankBrand() {
+        when(vehicleRepository.findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
+                any(Pageable.class))).thenReturn(Page.empty());
+        assertThatCode(() -> list(null, "  ", null, null, 0, 12,
+                VehicleService.DEFAULT_SORT)).doesNotThrowAnyException();
+        verify(vehicleRepository).findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
+                eq(PageRequest.of(0, 12,
+                        Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")))));
     }
 }

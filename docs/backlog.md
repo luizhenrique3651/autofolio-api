@@ -26,9 +26,10 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 |---|---|---|---|---|
 | 9 | Chore de build: `maven-failsafe-plugin` (os `*IT` rodarem em `mvn verify`), agente do Mockito (`-javaagent` no surefire, usando `@{argLine}` para não sobrescrever o agente do JaCoCo), `@ConfigurationProperties` validado no `JwtConfig` e no `CloudinaryConfig` (como o `FrontendProperties`), `maven-enforcer-plugin` com Java `[21,22)` (o Maven do Homebrew roda em Java 26 e quebra o Byte Buddy) e `-Xlint:all` + `showWarnings` no compilador (ADR-001 §7.2) | Alta | Antes da AF-043 (CI) | Aberto |
 | 9b | ITs sensíveis a carga do host: `ForgotPasswordQaIT` (limite fixo de 1 s em `doesNotWaitForSmtp` e `await()` com timeout padrão de 10 s) e `ResetPasswordIT.newRequestInvalidatesPreviousAndCleansUp` (`await()`) falharam com o host em load ~7 a 15 e o Docker lento, sem erro funcional (QA da chore pré-AF-017). Definir timeout explícito do Awaitility (ex.: `Awaitility.setDefaultTimeout` no `AbstractPostgresIT`) e trocar o limite de 1 s por verificação que não dependa de relógio (ex.: SMTP bloqueado por latch) | Média | Antes da AF-043 (CI) | Aberto |
-| 10 | Índices redundantes `idx_users_email` e `idx_users_slug` (as colunas já têm índice único) | Baixa | Próxima migration de índices | Aberto |
-| 11 | Migration V7: `NOT NULL` em `vehicles.status` (a V1 só tem `DEFAULT 'DRAFT'`) | Média | V7 da AF-017 | Aberto |
-| 11b | `vehicles.deleted_at` para o soft delete da AF-018, com a listagem da AF-017 já compatível (filtra `deleted_at IS NULL`) | Média | V7 da AF-017 / AF-018 | Aberto |
+| 10c | Limpeza de SpotBugs pré-existente: `EI_EXPOSE_REP` (7x: `RefreshToken`, `PasswordResetToken`, `UserProfile`, `SessionRevoker`, `TokenService`…) e `CT_CONSTRUCTOR_THROW` (`PasswordResetMailer:49`, `JwtConfig:35`) | Baixa | Limpeza de SpotBugs | Aberto |
+| 10 | Índices redundantes `idx_users_email` e `idx_users_slug` (as colunas já têm índice único) e `idx_vehicles_user_id` (V1; coberto pelo índice `(user_id, status, created_at)` da V7). Se a listagem sem filtro de status pesar, criar `(user_id, created_at DESC) WHERE deleted_at IS NULL` | Baixa | Próxima migration de índices | Aberto |
+| 11 | Migration V7: `NOT NULL` em `vehicles.status` (a V1 só tem `DEFAULT 'DRAFT'`) | Média | V7 da AF-017 | **Feito** (V7, AF-017) |
+| 11b | `vehicles.deleted_at` para o soft delete da AF-018, com a listagem da AF-017 já compatível (filtra `deleted_at IS NULL`) | Média | V7 da AF-017 / AF-018 | **Parcial**: coluna `deleted_at` e filtro da listagem feitos (V7, AF-017); falta o `DELETE` da AF-018 preenchê-la |
 
 ### Arquitetura e módulos
 
@@ -39,7 +40,7 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 | 14 | `vehicle_photos` sem `public_id` do Cloudinary e sem `UNIQUE(vehicle_id, position)`; migration necessária para apagar a mídia e garantir a ordem | Alta | AF-020 | Aberto |
 | 15 | `cashflow_category`: o enum do banco usa `SALE`, o card da AF-022 pede `VENDA`; alinhar antes de implementar | Média | AF-022 | Aberto |
 | 16 | Sprint 3: o portfólio público deve filtrar `active=true` | Média | Sprint 3 | Aberto |
-| 16b | Índice `(user_id, status, created_at)` em `vehicles` para a listagem do vendedor | Média | V7 da AF-017 | Aberto |
+| 16b | Índice `(user_id, status, created_at)` em `vehicles` para a listagem do vendedor | Média | V7 da AF-017 | **Feito** (V7, AF-017; índice parcial `WHERE deleted_at IS NULL`) |
 
 ### Infra e deploy
 

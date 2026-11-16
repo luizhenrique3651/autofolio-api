@@ -124,8 +124,11 @@ As rotas privadas exigem `Authorization: Bearer <accessToken>`.
 | Método | Rota | Descrição | Respostas |
 |---|---|---|---|
 | `POST` | `/api/v1/vehicles` | Cadastra veículo do usuário do JWT, sempre com `status: DRAFT` (um `status` no corpo é ignorado); devolve o veículo completo | `201`, `400`, `401` |
+| `GET` | `/api/v1/vehicles` | Lista paginada dos veículos ativos do usuário do JWT (nunca de outro dono; excluídos por soft delete ficam de fora), sem descrição nem dados de custo | `200`, `400`, `401` |
 
-Obrigatórios: `brand`, `model`, `yearFab` (1900 até o ano atual), `yearMod` (igual a `yearFab` ou o seguinte), `km` (≥ 0), `color`, `engine`, `transmission` (`MANUAL`, `AUTOMATIC`, `CVT`), `fuel` (`GASOLINE`, `ETHANOL`, `FLEX`, `DIESEL`, `ELECTRIC`, `HYBRID`, `CNG`), `condition` (`EXCELLENT`, `GOOD`, `REGULAR`) e `askingPrice` (> 0, até 2 casas). Opcional: `description`.
+**Listagem:** filtros opcionais `status` (`DRAFT`, `FOR_SALE`, `RESERVED`, `SOLD`), `brand` (igual, sem diferenciar maiúsculas), `minPrice` e `maxPrice` (sobre `askingPrice`, inclusivos). Paginação `page` (padrão 0) e `size` (padrão 12, de 1 a 50). Ordenação `sort=createdAt,desc` (padrão), `askingPrice` ou `km`, com `,asc` ou `,desc` (sem direção, asc); qualquer outro campo é `400`. Resposta `PageResponse`: `content[]`, `page`, `size`, `totalElements`, `totalPages`. Parâmetro inválido (`sort` fora da lista, `size` > 50, `status` desconhecido, `minPrice` > `maxPrice`) responde `400` com `errors`.
+
+Cadastro, obrigatórios: `brand`, `model`, `yearFab` (1900 até o ano atual), `yearMod` (igual a `yearFab` ou o seguinte), `km` (≥ 0), `color`, `engine`, `transmission` (`MANUAL`, `AUTOMATIC`, `CVT`), `fuel` (`GASOLINE`, `ETHANOL`, `FLEX`, `DIESEL`, `ELECTRIC`, `HYBRID`, `CNG`), `condition` (`EXCELLENT`, `GOOD`, `REGULAR`) e `askingPrice` (> 0, até 2 casas). Opcional: `description`.
 
 ### Monitoramento
 
@@ -189,6 +192,7 @@ PostgreSQL com migrations em `src/main/resources/db/migration`:
 | `V4__hash_password_reset_tokens.sql` | Token de redefinição passa a ser armazenado como hash (`token_hash`) |
 | `V5__add_user_active_and_profile_specialties.sql` | `users.active` (soft delete) e `user_profiles.specialties` |
 | `V6__add_vehicle_details.sql` | `vehicles`: cor, motor, câmbio e combustível (ENUMs `transmission_type` e `fuel_type`) e CHECKs de ano, km e preço |
+| `V7__vehicle_list_support.sql` | `vehicles.status` NOT NULL, `deleted_at` (soft delete) e índice parcial `(user_id, status, created_at DESC)` da listagem |
 
 O Hibernate roda com `ddl-auto: validate`: quem altera o schema é sempre o Flyway.
 

@@ -97,4 +97,8 @@ public class Vehicle {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
+
+    /** Preenchido pelo soft delete; veículo com data sai das listagens. */
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
 }

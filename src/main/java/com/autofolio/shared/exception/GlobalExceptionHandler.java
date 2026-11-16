@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -221,6 +222,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.BAD_REQUEST, request);
     }
 
+    // Parâmetro com tipo errado (ex.: status=XYZ, minPrice=abc): 400 com errors, sem ecoar o valor
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(@NonNull TypeMismatchException ex,
+            @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode status,
+            @NonNull WebRequest request) {
+        var type = ex.getRequiredType();
+        var message = type != null && type.isEnum()
+                ? invalidEnumMessage(type)
+                : "Valor inválido para o parâmetro.";
+        var error = new FieldValidationError(
+                ex.getPropertyName() == null ? "parâmetro" : ex.getPropertyName(), message);
+        return handleExceptionInternal(ex, validationProblem(List.of(error)), headers,
+                HttpStatus.BAD_REQUEST, request);
+    }
+
     // JSON sintaticamente inválido: mensagem genérica, sem expor detalhes do parser. Valor fora
     // do enum: 400 com o campo e os valores aceitos (a mensagem é montada aqui, sem ecoar o valor
     // enviado nem a mensagem do Jackson)
@@ -232,15 +249,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             @NonNull WebRequest request) {
         if (ex.getCause() instanceof InvalidFormatException invalid
                 && invalid.getTargetType() != null && invalid.getTargetType().isEnum()) {
-            var accepted = Arrays.stream(invalid.getTargetType().getEnumConstants())
-                    .map(Object::toString).collect(Collectors.joining(", "));
             var error = new FieldValidationError(fieldName(invalid),
-                    "Valor inválido. Valores aceitos: " + accepted + ".");
+                    invalidEnumMessage(invalid.getTargetType()));
             return handleExceptionInternal(ex, validationProblem(List.of(error)), headers,
                     HttpStatus.BAD_REQUEST, request);
         }
         var problemDetail = ProblemDetails.badRequest("Corpo da requisição ausente ou malformado.");
         return handleExceptionInternal(ex, problemDetail, headers, HttpStatus.BAD_REQUEST, request);
+    }
+
+    // Mensagem única para enum inválido (corpo e parâmetro): lista os aceitos, sem ecoar o valor
+    private static String invalidEnumMessage(Class<?> enumType) {
+        return "Valor inválido. Valores aceitos: " + Arrays.stream(enumType.getEnumConstants())
+                .map(Object::toString).collect(Collectors.joining(", ")) + ".";
     }
 
     // Último nome de campo do caminho JSON (ignora índices de lista)

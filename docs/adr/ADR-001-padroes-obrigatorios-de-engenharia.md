@@ -51,6 +51,7 @@ As regras abaixo são **obrigatórias**. Revisões devem tratar qualquer violaç
    5. **Falha de infraestrutura na autenticação** (banco fora ao checar a conta) responde 503 pelo entry point; o validador registra 1 ERROR com `userId` e os tipos da exceção, sem stacktrace nem mensagem, e a stacktrace vai para DEBUG (§1.8).
    6. **Enum inválido no JSON** dá 400 com `errors` (campo e valores aceitos); JSON sintaticamente inválido segue genérico.
    7. **O 500** responde "Erro interno — tente novamente.".
+   8. **Parâmetro de query ou de path com tipo errado** (`TypeMismatchException`, ex.: `status=XYZ`, `minPrice=abc`) dá 400 com `errors` (`{ field, message }`), sem ecoar o valor enviado; para enum, a mensagem lista os valores aceitos (a mesma do §2.5.6 de enum no JSON, num helper único).
 6. **O `detail` dos erros do Spring MVC é traduzido em `messages.properties`** (`problemDetail.<FQCN>`), sem mapear exceção a exceção no handler.
 7. **5xx gerado pelo Spring MVC** (ex.: `HttpMessageNotWritableException`) também sai em `ERROR` com stacktrace, uma vez, no `handleExceptionInternal`.
 
