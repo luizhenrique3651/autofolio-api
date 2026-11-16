@@ -180,3 +180,4 @@ Pontos em que a implementação diverge do texto do card, por decisão registrad
 | AF-016 | `yearMod` não detalhado como obrigatório | `yearMod` obrigatório (igual a `yearFab` ou o seguinte) | Evita veículo sem ano-modelo no portfólio; CHECK no banco (V6) |
 | AF-014 | Falhas de upload sem código definido | 502 em falha ou timeout do Cloudinary | A falha é de dependência externa, não do cliente nem nossa |
 | AF-018/019 | 403 para veículo de outro usuário | 404, igual a inexistente | Não revelar a existência do recurso; ver [ADR-003](ADR-003-404-para-recurso-de-outro-usuario.md) |
+| AF-018 | O card não restringe o PUT por status | `PUT /vehicles/{id}` responde 409 em veículo `SOLD` | A venda fecha o histórico: editar preço/km corromperia lucro e portfólio |

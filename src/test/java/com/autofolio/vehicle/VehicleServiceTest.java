@@ -8,9 +8,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.autofolio.cashflow.domain.CashFlowType;
+import com.autofolio.cashflow.repository.CashFlowEntryRepository;
 import com.autofolio.config.BusinessProperties;
+import com.autofolio.shared.exception.DataConflictException;
+import com.autofolio.shared.exception.EntityNotFoundException;
 import com.autofolio.shared.exception.FieldValidationError;
 import com.autofolio.shared.exception.RequestValidationException;
 import com.autofolio.shared.web.PageResponse;
@@ -22,6 +27,7 @@ import com.autofolio.vehicle.domain.VehicleStatus;
 import com.autofolio.vehicle.dto.CreateVehicleRequest;
 import com.autofolio.vehicle.dto.VehicleListDto;
 import com.autofolio.vehicle.dto.VehicleListFilter;
+import com.autofolio.vehicle.repository.VehiclePhotoRepository;
 import com.autofolio.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -30,6 +36,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -61,8 +69,14 @@ class VehicleServiceTest {
             Clock.fixed(Instant.parse("2026-11-08T12:00:00Z"), ZoneOffset.UTC);
     private static final UUID USER_ID = UUID.randomUUID();
 
+    private static final UUID VEHICLE_ID = UUID.randomUUID();
+
     @Mock
     private VehicleRepository vehicleRepository;
+    @Mock
+    private VehiclePhotoRepository photoRepository;
+    @Mock
+    private CashFlowEntryRepository cashFlowRepository;
     private VehicleService service;
 
     @BeforeEach
@@ -71,7 +85,7 @@ class VehicleServiceTest {
     }
 
     private VehicleService serviceAt(Clock clock) {
-        return new VehicleService(vehicleRepository, clock,
+        return new VehicleService(vehicleRepository, photoRepository, cashFlowRepository, clock,
                 new BusinessProperties(ZoneId.of("America/Sao_Paulo")));
     }
 
@@ -366,5 +380,237 @@ class VehicleServiceTest {
         verify(vehicleRepository).findAll(ArgumentMatchers.<Specification<Vehicle>>any(),
                 eq(PageRequest.of(0, 12,
                         Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")))));
+    }
+
+    private static Vehicle stored(VehicleStatus status) {
+        var vehicle = new Vehicle();
+        vehicle.setId(VEHICLE_ID);
+        vehicle.setUserId(USER_ID);
+        vehicle.setStatus(status);
+        vehicle.setBrand("Fiat");
+        vehicle.setModel("Uno");
+        vehicle.setAskingPrice(BigDecimal.TEN);
+        return vehicle;
+    }
+
+    @Test
+    @DisplayName("Detalhe: devolve fotos, despesas e custo total somado no banco")
+    void shouldGetDetail() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(stored(VehicleStatus.FOR_SALE)));
+        when(photoRepository.findByVehicleIdOrderByPositionAscIdAsc(VEHICLE_ID))
+                .thenReturn(List.of());
+        when(cashFlowRepository.findByVehicleIdAndUserIdAndTypeOrderByEntryDateDescIdAsc(
+                VEHICLE_ID, USER_ID, CashFlowType.EXPENSE)).thenReturn(List.of());
+        when(cashFlowRepository.sumAmount(VEHICLE_ID, USER_ID, CashFlowType.EXPENSE))
+                .thenReturn(new BigDecimal("1500.50"));
+
+        var detail = service.get(USER_ID, VEHICLE_ID);
+
+        assertThat(detail.id()).isEqualTo(VEHICLE_ID);
+        assertThat(detail.status()).isEqualTo(VehicleStatus.FOR_SALE);
+        assertThat(detail.totalCost()).isEqualByComparingTo("1500.50");
+        assertThat(detail.photos()).isEmpty();
+        assertThat(detail.expenses()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Detalhe sem despesas: custo total zero")
+    void shouldDefaultTotalCostToZero() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(stored(VehicleStatus.DRAFT)));
+
+        assertThat(service.get(USER_ID, VEHICLE_ID).totalCost()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("Detalhe de veículo inexistente, removido ou alheio: 404 com WARN sem PII")
+    void shouldNotFoundOnGet(CapturedOutput output) {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.get(USER_ID, VEHICLE_ID))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThat(output.getOut()).contains("userId=" + USER_ID)
+                .contains("vehicleId=" + VEHICLE_ID);
+        verifyNoInteractions(photoRepository, cashFlowRepository);
+    }
+
+    @Test
+    @DisplayName("PUT: trava a linha, aplica todos os campos normalizados e mantém o status")
+    void shouldUpdateAllFields(CapturedOutput output) {
+        var vehicle = stored(VehicleStatus.RESERVED);
+        when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.saveAndFlush(vehicle)).thenReturn(vehicle);
+
+        var response = service.update(USER_ID, VEHICLE_ID, request(2020, 2021));
+
+        assertThat(vehicle.getBrand()).isEqualTo("Volkswagen");
+        assertThat(vehicle.getModel()).isEqualTo("Golf GTI");
+        assertThat(vehicle.getYearMod()).isEqualTo(2021);
+        assertThat(vehicle.getDescription()).isNull();
+        assertThat(response.status()).isEqualTo(VehicleStatus.RESERVED);
+        assertThat(response.askingPrice()).isEqualByComparingTo("89900");
+        assertThat(output.getOut()).contains("vehicleId=" + VEHICLE_ID);
+    }
+
+    @Test
+    @DisplayName("PUT em veículo SOLD: 409, WARN com userId, vehicleId e status, sem salvar")
+    void shouldRejectUpdateOfSoldVehicle(CapturedOutput output) {
+        when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(stored(VehicleStatus.SOLD)));
+
+        assertThatThrownBy(() -> service.update(USER_ID, VEHICLE_ID, request(2020, 2021)))
+                .isInstanceOf(DataConflictException.class);
+        verify(vehicleRepository, never()).saveAndFlush(any());
+        assertThat(output.getOut()).contains("userId=" + USER_ID)
+                .contains("vehicleId=" + VEHICLE_ID).contains("status=SOLD");
+    }
+
+    @Test
+    @DisplayName("PUT com ano inválido: log de Edição com userId e vehicleId")
+    void shouldLogEditionOnInvalidYear(CapturedOutput output) {
+        assertThatThrownBy(() -> service.update(USER_ID, VEHICLE_ID, request(1899, 1899)))
+                .isInstanceOf(RequestValidationException.class);
+        assertThat(output.getOut()).contains("Edição de veículo recusada")
+                .contains("userId=" + USER_ID).contains("vehicleId=" + VEHICLE_ID)
+                .doesNotContain("Cadastro de veículo recusado");
+    }
+
+    @Test
+    @DisplayName("PUT com ano inválido: 400 sem tocar o banco")
+    void shouldValidateYearsOnUpdate() {
+        assertThatThrownBy(() -> service.update(USER_ID, VEHICLE_ID, request(1899, 1899)))
+                .isInstanceOf(RequestValidationException.class);
+        verifyNoInteractions(vehicleRepository);
+    }
+
+    @Test
+    @DisplayName("PUT de veículo inexistente, removido ou alheio: 404")
+    void shouldNotFoundOnUpdate() {
+        when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(USER_ID, VEHICLE_ID, request(2020, 2021)))
+                .isInstanceOf(EntityNotFoundException.class);
+        verify(vehicleRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("PUT: violação do banco é logada com userId e relançada")
+    void shouldLogIntegrityViolationOnUpdate(CapturedOutput output) {
+        var vehicle = stored(VehicleStatus.DRAFT);
+        when(vehicleRepository.findActiveForUpdate(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.saveAndFlush(vehicle))
+                .thenThrow(new DataIntegrityViolationException("x"));
+
+        assertThatThrownBy(() -> service.update(USER_ID, VEHICLE_ID, request(2020, 2021)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(output.getOut()).contains("userId=" + USER_ID);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DRAFT,FOR_SALE", "FOR_SALE,RESERVED", "RESERVED,FOR_SALE"})
+    @DisplayName("PATCH status: transições permitidas fazem UPDATE condicional ao status lido")
+    void shouldChangeStatus(VehicleStatus from, VehicleStatus to) {
+        var before = stored(from);
+        var after = stored(to);
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(before)).thenReturn(Optional.of(after));
+        when(vehicleRepository.updateStatus(eq(VEHICLE_ID), eq(USER_ID), eq(from), eq(to),
+                any(OffsetDateTime.class))).thenReturn(1);
+
+        var response = service.changeStatus(USER_ID, VEHICLE_ID, to);
+
+        assertThat(response.status()).isEqualTo(to);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DRAFT,RESERVED", "DRAFT,SOLD", "DRAFT,DRAFT", "FOR_SALE,DRAFT",
+        "FOR_SALE,SOLD", "FOR_SALE,FOR_SALE", "RESERVED,DRAFT", "RESERVED,SOLD",
+        "RESERVED,RESERVED", "SOLD,DRAFT", "SOLD,FOR_SALE", "SOLD,RESERVED", "SOLD,SOLD"})
+    @DisplayName("PATCH status: transição inválida (inclusive SOLD) é 409 e não escreve")
+    void shouldRejectInvalidTransition(VehicleStatus from, VehicleStatus to,
+            CapturedOutput output) {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(stored(from)));
+
+        assertThatThrownBy(() -> service.changeStatus(USER_ID, VEHICLE_ID, to))
+                .isInstanceOf(DataConflictException.class);
+        verify(vehicleRepository, never()).updateStatus(any(), any(), any(), any(), any());
+        assertThat(output.getOut()).contains("userId=" + USER_ID);
+    }
+
+    @Test
+    @DisplayName("PATCH status para SOLD explica que só a venda faz isso")
+    void shouldExplainSoldTransition() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(stored(VehicleStatus.RESERVED)));
+
+        assertThatThrownBy(() -> service.changeStatus(USER_ID, VEHICLE_ID, VehicleStatus.SOLD))
+                .hasMessageContaining("venda");
+    }
+
+    @Test
+    @DisplayName("PATCH status de veículo inexistente, removido ou alheio: 404")
+    void shouldNotFoundOnChangeStatus() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.changeStatus(USER_ID, VEHICLE_ID,
+                VehicleStatus.FOR_SALE)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("PATCH status em corrida: status mudou no meio = 409; removido no meio = 404")
+    void shouldHandleStatusRace(CapturedOutput output) {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(stored(VehicleStatus.DRAFT)))
+                .thenReturn(Optional.of(stored(VehicleStatus.FOR_SALE)))
+                .thenReturn(Optional.of(stored(VehicleStatus.DRAFT)))
+                .thenReturn(Optional.empty());
+        when(vehicleRepository.updateStatus(any(), any(), any(), any(), any())).thenReturn(0);
+
+        assertThatThrownBy(() -> service.changeStatus(USER_ID, VEHICLE_ID,
+                VehicleStatus.FOR_SALE)).isInstanceOf(DataConflictException.class);
+        assertThat(output.getOut()).contains("mudou no meio");
+        assertThatThrownBy(() -> service.changeStatus(USER_ID, VEHICLE_ID,
+                VehicleStatus.FOR_SALE)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("DELETE de DRAFT: soft delete condicional, loga userId e vehicleId")
+    void shouldSoftDeleteDraft(CapturedOutput output) {
+        when(vehicleRepository.softDeleteDraft(eq(VEHICLE_ID), eq(USER_ID),
+                any(OffsetDateTime.class))).thenReturn(1);
+
+        service.delete(USER_ID, VEHICLE_ID);
+
+        verify(vehicleRepository, never()).findByIdAndUserIdAndDeletedAtIsNull(any(), any());
+        assertThat(output.getOut()).contains("vehicleId=" + VEHICLE_ID);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = VehicleStatus.class, names = "DRAFT", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("DELETE fora de DRAFT: 409")
+    void shouldRejectDeleteOutsideDraft(VehicleStatus status, CapturedOutput output) {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.of(stored(status)));
+
+        assertThatThrownBy(() -> service.delete(USER_ID, VEHICLE_ID))
+                .isInstanceOf(DataConflictException.class);
+        assertThat(output.getOut()).contains("status " + status);
+    }
+
+    @Test
+    @DisplayName("DELETE de veículo inexistente, removido ou alheio: 404")
+    void shouldNotFoundOnDelete() {
+        when(vehicleRepository.findByIdAndUserIdAndDeletedAtIsNull(VEHICLE_ID, USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(USER_ID, VEHICLE_ID))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 }

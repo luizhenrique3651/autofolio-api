@@ -2,18 +2,24 @@ package com.autofolio.vehicle;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.autofolio.config.SecurityConfig;
+import com.autofolio.shared.exception.DataConflictException;
+import com.autofolio.shared.exception.EntityNotFoundException;
 import com.autofolio.shared.exception.FieldValidationError;
 import com.autofolio.shared.exception.GlobalExceptionHandler;
 import com.autofolio.shared.exception.RequestValidationException;
@@ -23,6 +29,7 @@ import com.autofolio.vehicle.domain.TransmissionType;
 import com.autofolio.vehicle.domain.VehicleCondition;
 import com.autofolio.vehicle.domain.VehicleStatus;
 import com.autofolio.vehicle.dto.CreateVehicleRequest;
+import com.autofolio.vehicle.dto.VehicleDetailDto;
 import com.autofolio.vehicle.dto.VehicleListDto;
 import com.autofolio.vehicle.dto.VehicleListFilter;
 import com.autofolio.vehicle.dto.VehicleResponse;
@@ -270,5 +277,112 @@ class VehicleControllerTest {
     void shouldRequireAuthenticationToList() throws Exception {
         mockMvc.perform(get("/api/v1/vehicles")).andExpect(status().isUnauthorized());
         verifyNoInteractions(vehicleService);
+    }
+
+    private static final UUID VEHICLE_ID = UUID.randomUUID();
+    private static final String ITEM = "/api/v1/vehicles/" + VEHICLE_ID;
+
+    private static VehicleResponse response(VehicleStatus status) {
+        var now = OffsetDateTime.now();
+        return new VehicleResponse(VEHICLE_ID, status, "Volkswagen", "Golf GTI", 2020, 2021,
+                45_000, "Preto", "2.0 TSI", TransmissionType.AUTOMATIC, FuelType.GASOLINE,
+                VehicleCondition.EXCELLENT, new BigDecimal("89900.50"), null, now, now);
+    }
+
+    @Test
+    @DisplayName("GET /{id}: 200 com fotos, despesas e custo total; sem userId")
+    void shouldGetDetail() throws Exception {
+        var now = OffsetDateTime.now();
+        when(vehicleService.get(USER_ID, VEHICLE_ID)).thenReturn(new VehicleDetailDto(
+                VEHICLE_ID, VehicleStatus.FOR_SALE, "VW", "Golf", 2020, 2021, 1, "Preto", "2.0",
+                TransmissionType.CVT, FuelType.FLEX, VehicleCondition.GOOD, BigDecimal.TEN, null,
+                List.of(new VehicleDetailDto.Photo(UUID.randomUUID(), "http://x/1.jpg", 0)),
+                List.of(), new BigDecimal("12.50"), now, now));
+
+        mockMvc.perform(get(ITEM).with(auth()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(VEHICLE_ID.toString()))
+                .andExpect(jsonPath("$.photos[0].position").value(0))
+                .andExpect(jsonPath("$.expenses").isArray())
+                .andExpect(jsonPath("$.totalCost").value(12.50))
+                .andExpect(jsonPath("$.userId").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("GET /{id} inexistente/alheio: 404 ProblemDetail; id malformado: 400")
+    void shouldMapNotFoundAndBadId() throws Exception {
+        when(vehicleService.get(USER_ID, VEHICLE_ID))
+                .thenThrow(new EntityNotFoundException("Veículo não encontrado."));
+
+        mockMvc.perform(get(ITEM).with(auth()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentType(PROBLEM_JSON));
+        mockMvc.perform(get("/api/v1/vehicles/abc").with(auth()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors[0].field").value("id"));
+    }
+
+    @Test
+    @DisplayName("PUT /{id}: 200 com o veículo atualizado; validação 400 não chama o service")
+    void shouldUpdate() throws Exception {
+        when(vehicleService.update(eq(USER_ID), eq(VEHICLE_ID), any(CreateVehicleRequest.class)))
+                .thenReturn(response(VehicleStatus.DRAFT));
+
+        mockMvc.perform(put(ITEM).with(auth()).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validBody())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(VEHICLE_ID.toString()));
+        mockMvc.perform(put(ITEM).with(auth()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(11));
+        verify(vehicleService).update(eq(USER_ID), eq(VEHICLE_ID),
+                any(CreateVehicleRequest.class));
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/status: 200; 409 em transição inválida; 400 sem status ou inválido")
+    void shouldChangeStatus() throws Exception {
+        when(vehicleService.changeStatus(USER_ID, VEHICLE_ID, VehicleStatus.FOR_SALE))
+                .thenReturn(response(VehicleStatus.FOR_SALE));
+        when(vehicleService.changeStatus(USER_ID, VEHICLE_ID, VehicleStatus.SOLD))
+                .thenThrow(new DataConflictException("Transição de status inválida."));
+
+        mockMvc.perform(patch(ITEM + "/status").with(auth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"FOR_SALE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FOR_SALE"));
+        mockMvc.perform(patch(ITEM + "/status").with(auth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"SOLD\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(PROBLEM_JSON));
+        mockMvc.perform(patch(ITEM + "/status").with(auth())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("status"));
+        mockMvc.perform(patch(ITEM + "/status").with(auth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"XYZ\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(PROBLEM_JSON));
+    }
+
+    @Test
+    @DisplayName("DELETE /{id}: 204 sem corpo; 409 fora de DRAFT; sem token 401")
+    void shouldDelete() throws Exception {
+        mockMvc.perform(delete(ITEM).with(auth()))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        verify(vehicleService).delete(USER_ID, VEHICLE_ID);
+
+        doThrow(new DataConflictException("Só rascunho.")).when(vehicleService)
+                .delete(USER_ID, VEHICLE_ID);
+        mockMvc.perform(delete(ITEM).with(auth()))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(PROBLEM_JSON));
+        mockMvc.perform(delete(ITEM)).andExpect(status().isUnauthorized());
     }
 }

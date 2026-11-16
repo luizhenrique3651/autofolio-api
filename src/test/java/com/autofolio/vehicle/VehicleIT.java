@@ -2,8 +2,11 @@ package com.autofolio.vehicle;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.autofolio.AbstractPostgresIT;
 import com.autofolio.auth.PasswordResetMailer;
@@ -17,6 +20,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -59,6 +67,7 @@ class VehicleIT extends AbstractPostgresIT {
     void cleanUp() {
         // vehicles tem FK RESTRICT para users: limpa antes dos usuários, e ao fim para não
         // quebrar os outros ITs que apagam users no mesmo Postgres
+        jdbc.update("DELETE FROM cash_flow_entries");
         jdbc.update("DELETE FROM vehicles");
         jdbc.update("DELETE FROM password_reset_tokens");
         jdbc.update("DELETE FROM refresh_tokens");
@@ -375,5 +384,252 @@ class VehicleIT extends AbstractPostgresIT {
                 + "'idx_vehicles_user_status_created'", String.class);
         assertThat(index).contains("user_id, status, created_at DESC")
                 .contains("deleted_at IS NULL");
+    }
+
+    private static final String BASE = "/api/v1/vehicles/";
+
+    private MvcResult call(MockHttpServletRequestBuilder request, String token, Object body)
+            throws Exception {
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(body));
+        }
+        return mockMvc.perform(request).andReturn();
+    }
+
+    private String createVehicle(String token) throws Exception {
+        return json(create(token, validBody())).get("id").asText();
+    }
+
+    private int patchStatus(String token, String id, String status) throws Exception {
+        return call(patch(BASE + id + "/status"), token, Map.of("status", status))
+                .getResponse().getStatus();
+    }
+
+    private void insertEntry(String userId, String vehicleId, String type, String category,
+            String amount, String date) {
+        jdbc.update("INSERT INTO cash_flow_entries (user_id, vehicle_id, type, category, amount, "
+                + "entry_date, description) VALUES (?::uuid, ?::uuid, ?::cashflow_type, "
+                + "?::cashflow_category, ?::numeric, ?::date, 'desc')", userId, vehicleId, type,
+                category, amount, date);
+    }
+
+    @Test
+    @DisplayName("GET /{id}: specs, fotos por position, despesas EXPENSE e custo total no banco")
+    void shouldGetDetail() throws Exception {
+        var auth = register("a@teste.com", "vendedor-a");
+        var token = auth.get("accessToken").asText();
+        var userId = auth.get("user").get("id").asText();
+        var id = createVehicle(token);
+        jdbc.update("INSERT INTO vehicle_photos (vehicle_id, url, position) VALUES "
+                + "(?::uuid, 'http://x/2.jpg', 2), (?::uuid, 'http://x/0.jpg', 0)", id, id);
+        insertEntry(userId, id, "EXPENSE", "PART", "100.10", "2026-01-10");
+        insertEntry(userId, id, "EXPENSE", "MECHANIC", "250.40", "2026-02-10");
+        insertEntry(userId, id, "INCOME", "SALE", "9999.00", "2026-03-10");
+
+        var result = call(get(BASE + id), token, null);
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        var detail = json(result);
+        assertThat(detail.get("brand").asText()).isEqualTo("Volkswagen");
+        assertThat(detail.get("photos").get(0).get("position").asInt()).isZero();
+        assertThat(detail.get("photos").get(1).get("url").asText()).isEqualTo("http://x/2.jpg");
+        assertThat(detail.get("expenses")).hasSize(2);
+        assertThat(detail.get("expenses").get(0).get("category").asText()).isEqualTo("MECHANIC");
+        assertThat(detail.get("totalCost").decimalValue()).isEqualByComparingTo("350.50");
+        assertThat(detail.has("userId")).isFalse();
+    }
+
+    @Test
+    @DisplayName("GET sem fotos nem despesas: listas vazias e custo 0")
+    void shouldGetEmptyDetail() throws Exception {
+        var token = register("a@teste.com", "vendedor-a").get("accessToken").asText();
+        var detail = json(call(get(BASE + createVehicle(token)), token, null));
+
+        assertThat(detail.get("photos")).isEmpty();
+        assertThat(detail.get("expenses")).isEmpty();
+        assertThat(detail.get("totalCost").decimalValue()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("Veículo de outro usuário, removido ou inexistente: 404 em todos os endpoints")
+    void shouldHide404ForOtherOwnerDeletedOrMissing() throws Exception {
+        var owner = register("a@teste.com", "vendedor-a").get("accessToken").asText();
+        var other = register("b@teste.com", "vendedor-b").get("accessToken").asText();
+        var id = createVehicle(owner);
+        var removed = createVehicle(owner);
+        assertThat(call(delete(BASE + removed), owner, null).getResponse().getStatus())
+                .isEqualTo(204);
+        var ids = new String[] {id, removed, UUID.randomUUID().toString()};
+
+        for (var target : ids) {
+            var token = target.equals(id) ? other : owner;
+            assertThat(call(get(BASE + target), token, null).getResponse().getStatus())
+                    .isEqualTo(404);
+            assertThat(call(put(BASE + target), token, validBody()).getResponse().getStatus())
+                    .isEqualTo(404);
+            assertThat(patchStatus(token, target, "FOR_SALE")).isEqualTo(404);
+            assertThat(call(delete(BASE + target), token, null).getResponse().getStatus())
+                    .isEqualTo(404);
+        }
+        var untouched = jdbc.queryForMap("SELECT status, deleted_at FROM vehicles WHERE id = "
+                + "?::uuid", id);
+        assertThat(untouched.get("status")).hasToString("DRAFT");
+        assertThat(untouched.get("deleted_at")).isNull();
+        assertThat(call(get(BASE + "abc"), owner, null).getResponse().getStatus())
+                .isEqualTo(400);
+        assertThat(call(get(BASE + id), null, null).getResponse().getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("PUT: atualiza os campos, mantém status e id, revalida anos (400)")
+    void shouldUpdate() throws Exception {
+        var token = register("a@teste.com", "vendedor-a").get("accessToken").asText();
+        var id = createVehicle(token);
+        assertThat(patchStatus(token, id, "FOR_SALE")).isEqualTo(200);
+        var body = validBody();
+        body.put("brand", "Fiat");
+        body.put("km", 100);
+        body.put("askingPrice", 50000);
+        body.put("description", "Novo texto");
+
+        var result = call(put(BASE + id), token, body);
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        var updated = json(result);
+        assertThat(updated.get("id").asText()).isEqualTo(id);
+        assertThat(updated.get("status").asText()).isEqualTo("FOR_SALE");
+        assertThat(updated.get("brand").asText()).isEqualTo("Fiat");
+        assertThat(updated.get("description").asText()).isEqualTo("Novo texto");
+        var row = jdbc.queryForMap("SELECT brand, km, price FROM vehicles");
+        assertThat(row.get("brand")).isEqualTo("Fiat");
+        assertThat(row.get("km")).isEqualTo(100);
+        assertThat(row.get("price")).hasToString("50000.00");
+
+        jdbc.update("UPDATE vehicles SET status = 'SOLD'");
+        assertThat(call(put(BASE + id), token, validBody()).getResponse().getStatus())
+                .isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT brand FROM vehicles", String.class))
+                .isEqualTo("Fiat");
+        jdbc.update("UPDATE vehicles SET status = 'FOR_SALE'");
+
+        body.put("yearMod", 2030);
+        var invalid = call(put(BASE + id), token, body);
+        assertThat(invalid.getResponse().getStatus()).isEqualTo(400);
+        assertThat(json(invalid).get("errors").get(0).get("field").asText()).isEqualTo("yearMod");
+    }
+
+    @Test
+    @DisplayName("PATCH status: transições válidas 200; inválidas e SOLD 409 sem alterar o banco")
+    void shouldChangeStatus() throws Exception {
+        var token = register("a@teste.com", "vendedor-a").get("accessToken").asText();
+        var id = createVehicle(token);
+
+        assertThat(patchStatus(token, id, "RESERVED")).isEqualTo(409);
+        assertThat(patchStatus(token, id, "SOLD")).isEqualTo(409);
+        assertThat(patchStatus(token, id, "FOR_SALE")).isEqualTo(200);
+        assertThat(patchStatus(token, id, "FOR_SALE")).isEqualTo(409);
+        assertThat(patchStatus(token, id, "DRAFT")).isEqualTo(409);
+        assertThat(patchStatus(token, id, "RESERVED")).isEqualTo(200);
+        assertThat(patchStatus(token, id, "SOLD")).isEqualTo(409);
+        assertThat(patchStatus(token, id, "FOR_SALE")).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT status::text FROM vehicles", String.class))
+                .isEqualTo("FOR_SALE");
+        jdbc.update("UPDATE vehicles SET status = 'SOLD'");
+        assertThat(patchStatus(token, id, "FOR_SALE")).isEqualTo(409);
+        assertThat(call(patch(BASE + id + "/status"), token, Map.of()).getResponse().getStatus())
+                .isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("DELETE: DRAFT vira soft delete (204, some do GET e da lista); outro status 409")
+    void shouldSoftDelete() throws Exception {
+        var token = register("a@teste.com", "vendedor-a").get("accessToken").asText();
+        var draft = createVehicle(token);
+        var onSale = createVehicle(token);
+        assertThat(patchStatus(token, onSale, "FOR_SALE")).isEqualTo(200);
+
+        assertThat(call(delete(BASE + onSale), token, null).getResponse().getStatus())
+                .isEqualTo(409);
+        assertThat(call(delete(BASE + draft), token, null).getResponse().getStatus())
+                .isEqualTo(204);
+
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM vehicles WHERE id = "
+                + "?::uuid", Boolean.class, draft)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NULL FROM vehicles WHERE id = "
+                + "?::uuid", Boolean.class, onSale)).isTrue();
+        assertThat(call(get(BASE + draft), token, null).getResponse().getStatus()).isEqualTo(404);
+        assertThat(json(list(token, "")).get("totalElements").asInt()).isEqualTo(1);
+        assertThat(call(delete(BASE + draft), token, null).getResponse().getStatus())
+                .isEqualTo(404);
+    }
+
+    private List<Integer> concurrently(Callable<Integer> first, Callable<Integer> second)
+            throws Exception {
+        var latch = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var futures = Stream.of(first, second).map(task -> executor.submit(() -> {
+                latch.await();
+                return task.call();
+            })).toList();
+            latch.countDown();
+            var results = new ArrayList<Integer>();
+            for (var future : futures) {
+                results.add(future.get());
+            }
+            return results;
+        }
+    }
+
+    @Test
+    @DisplayName("Corrida: dois PATCH iguais dão exatamente um 200 e um 409")
+    void shouldSerializeConcurrentStatusChanges() throws Exception {
+        var token = register("a@teste.com", "vendedor-a").get("accessToken").asText();
+        for (var i = 0; i < 5; i++) {
+            var id = createVehicle(token);
+            var results = concurrently(() -> patchStatus(token, id, "FOR_SALE"),
+                    () -> patchStatus(token, id, "FOR_SALE"));
+            assertThat(results).containsExactlyInAnyOrder(200, 409);
+        }
+    }
+
+    @Test
+    @DisplayName("Corrida DELETE x PATCH: resultado sempre consistente, sem ressuscitar nem vender")
+    void shouldKeepConsistencyBetweenDeleteAndPatch() throws Exception {
+        var token = register("a@teste.com", "vendedor-a").get("accessToken").asText();
+        for (var i = 0; i < 5; i++) {
+            var id = createVehicle(token);
+            var results = concurrently(
+                    () -> call(delete(BASE + id), token, null).getResponse().getStatus(),
+                    () -> patchStatus(token, id, "FOR_SALE"));
+            var row = jdbc.queryForMap("SELECT status::text AS status, deleted_at IS NOT NULL AS "
+                    + "deleted FROM vehicles WHERE id = ?::uuid", id);
+            if (results.get(0) == 204) {
+                assertThat(results.get(1)).isEqualTo(404);
+                assertThat(row.get("deleted")).isEqualTo(true);
+                assertThat(row.get("status")).isEqualTo("DRAFT");
+            } else {
+                assertThat(results).containsExactly(409, 200);
+                assertThat(row.get("deleted")).isEqualTo(false);
+                assertThat(row.get("status")).isEqualTo("FOR_SALE");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Corrida DELETE x PUT: o PUT nunca desfaz o soft delete")
+    void shouldNotResurrectDeletedVehicleOnPut() throws Exception {
+        var token = register("a@teste.com", "vendedor-a").get("accessToken").asText();
+        for (var i = 0; i < 5; i++) {
+            var id = createVehicle(token);
+            concurrently(
+                    () -> call(delete(BASE + id), token, null).getResponse().getStatus(),
+                    () -> call(put(BASE + id), token, validBody()).getResponse().getStatus());
+            assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM vehicles WHERE id "
+                    + "= ?::uuid", Boolean.class, id)).isTrue();
+        }
     }
 }

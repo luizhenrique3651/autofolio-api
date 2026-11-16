@@ -125,6 +125,10 @@ As rotas privadas exigem `Authorization: Bearer <accessToken>`.
 |---|---|---|---|
 | `POST` | `/api/v1/vehicles` | Cadastra veículo do usuário do JWT, sempre com `status: DRAFT` (um `status` no corpo é ignorado); devolve o veículo completo | `201`, `400`, `401` |
 | `GET` | `/api/v1/vehicles` | Lista paginada dos veículos ativos do usuário do JWT (nunca de outro dono; excluídos por soft delete ficam de fora), sem descrição nem dados de custo | `200`, `400`, `401` |
+| `GET` | `/api/v1/vehicles/{id}` | Detalhe do veículo do usuário: especificações, fotos por `position`, despesas (lançamentos `EXPENSE` do caixa) e `totalCost` (soma no banco). Veículo de outro dono ou removido: `404` (ADR-003) | `200`, `400`, `401`, `404` |
+| `PUT` | `/api/v1/vehicles/{id}` | Substitui todos os campos editáveis (mesmas regras do cadastro; não altera o status); a linha fica travada durante a edição; veículo `SOLD` não é editável (`409`) | `200`, `400`, `401`, `404`, `409` |
+| `PATCH` | `/api/v1/vehicles/{id}/status` | Corpo `{ "status": ... }`. Só `DRAFT→FOR_SALE`, `FOR_SALE→RESERVED` e `RESERVED→FOR_SALE`; qualquer outra (inclusive `SOLD`, só pelo endpoint de venda) é `409`. UPDATE condicional: corrida também dá `409` | `200`, `400`, `401`, `404`, `409` |
+| `DELETE` | `/api/v1/vehicles/{id}` | Soft delete (`deleted_at = now()`), só de veículo em `DRAFT`; outro status é `409` | `204`, `401`, `404`, `409` |
 
 **Listagem:** filtros opcionais `status` (`DRAFT`, `FOR_SALE`, `RESERVED`, `SOLD`), `brand` (igual, sem diferenciar maiúsculas), `minPrice` e `maxPrice` (sobre `askingPrice`, inclusivos). Paginação `page` (padrão 0) e `size` (padrão 12, de 1 a 50). Ordenação `sort=createdAt,desc` (padrão), `askingPrice` ou `km`, com `,asc` ou `,desc` (sem direção, asc); qualquer outro campo é `400`. Resposta `PageResponse`: `content[]`, `page`, `size`, `totalElements`, `totalPages`. Parâmetro inválido (`sort` fora da lista, `size` > 50, `status` desconhecido, `minPrice` > `maxPrice`) responde `400` com `errors`.
 
