@@ -1,6 +1,6 @@
-package com.autofolio.auth.repository;
+package com.autofolio.user.repository;
 
-import com.autofolio.auth.domain.User;
+import com.autofolio.user.domain.User;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,7 +40,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * consulta leve por chave primária, usada pelo validador do JWT a cada requisição autenticada.
      * Vazio se a conta não existe.
      */
-    @Query("select new com.autofolio.auth.repository.AccountState(u.active, u.passwordChangedAt) "
+    @Query("select new com.autofolio.user.repository.AccountState(u.active, u.passwordChangedAt) "
             + "from User u where u.id = :id")
     Optional<AccountState> findAccountStateById(@Param("id") UUID id);
 

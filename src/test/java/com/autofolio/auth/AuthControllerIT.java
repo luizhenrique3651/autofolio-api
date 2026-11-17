@@ -17,13 +17,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.autofolio.AbstractPostgresIT;
-import com.autofolio.auth.domain.User;
 import com.autofolio.auth.dto.ForgotPasswordRequest;
 import com.autofolio.auth.dto.LoginRequest;
 import com.autofolio.auth.dto.RefreshRequest;
 import com.autofolio.auth.dto.RegisterRequest;
-import com.autofolio.auth.repository.UserRepository;
 import com.autofolio.shared.security.TokenHasher;
+import com.autofolio.user.domain.User;
+import com.autofolio.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;

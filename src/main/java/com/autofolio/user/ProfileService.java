@@ -1,12 +1,12 @@
 package com.autofolio.user;
 
-import com.autofolio.auth.domain.User;
-import com.autofolio.auth.domain.UserProfile;
-import com.autofolio.auth.repository.UserProfileRepository;
 import com.autofolio.shared.exception.InvalidImageException;
 import com.autofolio.shared.validation.ImageValidator;
+import com.autofolio.user.domain.User;
+import com.autofolio.user.domain.UserProfile;
 import com.autofolio.user.dto.ProfileResponse;
 import com.autofolio.user.dto.UpdateProfileRequest;
+import com.autofolio.user.repository.UserProfileRepository;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.UUID;

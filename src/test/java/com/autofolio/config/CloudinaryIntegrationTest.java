@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.autofolio.auth.repository.PasswordResetTokenRepository;
 import com.autofolio.auth.repository.RefreshTokenRepository;
-import com.autofolio.auth.repository.UserProfileRepository;
-import com.autofolio.auth.repository.UserRepository;
+import com.autofolio.user.repository.UserProfileRepository;
+import com.autofolio.user.repository.UserRepository;
 import com.autofolio.vehicle.repository.VehicleRepository;
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;

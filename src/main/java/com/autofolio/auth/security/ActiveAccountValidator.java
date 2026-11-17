@@ -1,10 +1,10 @@
 package com.autofolio.auth.security;
 
-import com.autofolio.auth.repository.AccountState;
-import com.autofolio.auth.repository.UserRepository;
 import com.autofolio.shared.exception.ExceptionSummary;
 import com.autofolio.shared.exception.InvalidSessionException;
 import com.autofolio.shared.security.CurrentUser;
+import com.autofolio.user.repository.AccountState;
+import com.autofolio.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;

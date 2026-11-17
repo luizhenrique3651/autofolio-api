@@ -1,4 +1,4 @@
-package com.autofolio.auth.repository;
+package com.autofolio.user.repository;
 
 import java.time.OffsetDateTime;
 

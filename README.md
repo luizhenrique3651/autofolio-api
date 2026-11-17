@@ -46,9 +46,9 @@ Organização **por domínio** (feature-based packaging), com camadas **Controll
 
 ```
 com.autofolio
-├── auth          Cadastro, login, refresh token, recuperação e redefinição de senha
+├── auth          Cadastro, login, tokens de sessão (refresh) e de recuperação de senha, redefinição de senha
 │   └── security     ActiveAccountValidator (conta ativa no JwtDecoder)
-├── user          Conta e perfil do usuário autenticado (/users/me, /profile)
+├── user          Conta e perfil do usuário: entidades User/UserProfile e repositórios (/users/me, /profile)
 ├── vehicle       Veículos e fotos                     (Sprint 2–3)
 ├── sale          Vendas e estorno                     (Sprint 3)
 ├── cashflow      Fluxo de caixa                       (Sprint 4)

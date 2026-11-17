@@ -1,5 +1,6 @@
 package com.autofolio.auth.domain;
 
+import com.autofolio.user.domain.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

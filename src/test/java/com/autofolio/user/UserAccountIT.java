@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.autofolio.AbstractPostgresIT;
 import com.autofolio.auth.PasswordResetMailer;
-import com.autofolio.auth.repository.UserRepository;
+import com.autofolio.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;

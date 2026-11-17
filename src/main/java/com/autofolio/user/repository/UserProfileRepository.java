@@ -1,6 +1,6 @@
-package com.autofolio.auth.repository;
+package com.autofolio.user.repository;
 
-import com.autofolio.auth.domain.UserProfile;
+import com.autofolio.user.domain.UserProfile;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;

@@ -1,7 +1,5 @@
 package com.autofolio.auth;
 
-import com.autofolio.auth.domain.User;
-import com.autofolio.auth.domain.UserProfile;
 import com.autofolio.auth.dto.AuthResponse;
 import com.autofolio.auth.dto.ForgotPasswordRequest;
 import com.autofolio.auth.dto.LoginRequest;
@@ -10,10 +8,12 @@ import com.autofolio.auth.dto.RefreshRequest;
 import com.autofolio.auth.dto.RefreshResponse;
 import com.autofolio.auth.dto.RegisterRequest;
 import com.autofolio.auth.dto.ResetPasswordRequest;
-import com.autofolio.auth.repository.UserProfileRepository;
-import com.autofolio.auth.repository.UserRepository;
 import com.autofolio.shared.exception.DataConflictException;
 import com.autofolio.shared.exception.InvalidCredentialsException;
+import com.autofolio.user.domain.User;
+import com.autofolio.user.domain.UserProfile;
+import com.autofolio.user.repository.UserProfileRepository;
+import com.autofolio.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;

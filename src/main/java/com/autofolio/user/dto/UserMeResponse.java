@@ -1,7 +1,7 @@
 package com.autofolio.user.dto;
 
-import com.autofolio.auth.domain.User;
 import com.autofolio.shared.web.ResponseFormat;
+import com.autofolio.user.domain.User;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 

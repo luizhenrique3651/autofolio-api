@@ -1,4 +1,4 @@
-package com.autofolio.auth.domain;
+package com.autofolio.user.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

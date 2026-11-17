@@ -2,10 +2,10 @@ package com.autofolio.auth;
 
 import com.autofolio.auth.domain.PasswordResetToken;
 import com.autofolio.auth.repository.PasswordResetTokenRepository;
-import com.autofolio.auth.repository.UserRepository;
 import com.autofolio.shared.exception.ExceptionSummary;
 import com.autofolio.shared.exception.InvalidResetTokenException;
 import com.autofolio.shared.security.TokenHasher;
+import com.autofolio.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;

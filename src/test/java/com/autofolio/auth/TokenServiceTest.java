@@ -9,10 +9,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.autofolio.auth.domain.RefreshToken;
-import com.autofolio.auth.domain.User;
 import com.autofolio.auth.repository.RefreshTokenRepository;
 import com.autofolio.shared.exception.InvalidRefreshTokenException;
 import com.autofolio.shared.security.TokenHasher;
+import com.autofolio.user.domain.User;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;

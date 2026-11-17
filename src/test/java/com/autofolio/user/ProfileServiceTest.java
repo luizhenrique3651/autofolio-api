@@ -8,14 +8,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.autofolio.auth.domain.User;
-import com.autofolio.auth.domain.UserProfile;
-import com.autofolio.auth.repository.UserProfileRepository;
 import com.autofolio.shared.exception.InvalidImageException;
 import com.autofolio.shared.exception.InvalidSessionException;
 import com.autofolio.shared.exception.MediaStorageException;
 import com.autofolio.shared.validation.TestImages;
+import com.autofolio.user.domain.User;
+import com.autofolio.user.domain.UserProfile;
 import com.autofolio.user.dto.UpdateProfileRequest;
+import com.autofolio.user.repository.UserProfileRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;

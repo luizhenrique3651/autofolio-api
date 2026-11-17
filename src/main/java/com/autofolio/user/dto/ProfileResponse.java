@@ -1,6 +1,6 @@
 package com.autofolio.user.dto;
 
-import com.autofolio.auth.domain.UserProfile;
+import com.autofolio.user.domain.UserProfile;
 import java.util.List;
 
 /**

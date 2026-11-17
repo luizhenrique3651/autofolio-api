@@ -13,11 +13,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.autofolio.auth.domain.PasswordResetToken;
-import com.autofolio.auth.domain.User;
 import com.autofolio.auth.repository.PasswordResetTokenRepository;
-import com.autofolio.auth.repository.UserRepository;
 import com.autofolio.shared.exception.InvalidResetTokenException;
 import com.autofolio.shared.security.TokenHasher;
+import com.autofolio.user.domain.User;
+import com.autofolio.user.repository.UserRepository;
 import java.net.ConnectException;
 import java.time.Clock;
 import java.time.Instant;

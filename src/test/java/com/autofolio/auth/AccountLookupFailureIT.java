@@ -8,8 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.autofolio.AbstractPostgresIT;
-import com.autofolio.auth.repository.UserRepository;
 import com.autofolio.config.BusinessProperties;
+import com.autofolio.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;

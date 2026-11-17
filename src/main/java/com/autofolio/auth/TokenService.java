@@ -1,12 +1,12 @@
 package com.autofolio.auth;
 
 import com.autofolio.auth.domain.RefreshToken;
-import com.autofolio.auth.domain.User;
 import com.autofolio.auth.dto.AccessTokenGrant;
 import com.autofolio.auth.dto.TokenPair;
 import com.autofolio.auth.repository.RefreshTokenRepository;
 import com.autofolio.shared.exception.InvalidRefreshTokenException;
 import com.autofolio.shared.security.TokenHasher;
+import com.autofolio.user.domain.User;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
