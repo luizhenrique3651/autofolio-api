@@ -53,6 +53,10 @@ public class User {
     @Builder.Default
     private boolean active = true;
 
+    // Última troca ou redefinição de senha; o JWT emitido antes dela é recusado (ADR-004)
+    @Column(name = "password_changed_at")
+    private OffsetDateTime passwordChangedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;

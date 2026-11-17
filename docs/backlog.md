@@ -11,13 +11,8 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 
 | # | Item | Prioridade | Sprint / card sugerido | Status |
 |---|---|---|---|---|
-| 1 | Guardar o refresh token como hash SHA-256 (alinha com ADR-001 §3.4; hoje é UUID em texto na tabela) | Alta | Sprint 2/3, card de segurança próprio | Aberto |
-| 2 | Invalidar o access token após a redefinição de senha (blacklist ou versionamento de token) | Média | Sprint 3 | Aberto |
-| 3 | Rate limit no forgot-password e limites do executor `@Async` | Média | Hardening, antes do go-live | Aberto |
+| 3 | Rate limit no forgot-password (os limites do executor `@Async` foram feitos, H23) | Média | AF-043 / hardening, antes do go-live | Aberto |
 | 4 | Rate limit nos endpoints que confirmam senha (`DELETE /users/me`, `PATCH /users/me/password`), junto com o do login | Média | Hardening, antes do go-live | Aberto |
-| 5 | Índice único parcial para tokens de reset pendentes por usuário (forgot-password simultâneo) | Baixa | Sprint 3 | Aberto |
-| 6 | Limpeza global agendada (`@Scheduled`) de tokens expirados, com índice em `expires_at` | Baixa | Sprint 3 | Aberto |
-| 7 | `allowCredentials(true)` no CORS (`SecurityConfig`) sem uso real: a API é stateless por Bearer, sem cookie; remover ou justificar | Baixa | Hardening | Aberto |
 | 8 | Endpoint de reativação de conta e anonimização LGPD | Média | Sprint 4 (clientes/LGPD) | Aberto |
 
 ### Build e qualidade
@@ -43,6 +38,8 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 | 28 | `findActiveForUpdate` (PUT) sem lock timeout: se configurado, mapear o timeout de lock para 409 (senão vira 500) | Baixa | Sprint 3 | Aberto |
 | 29 | Serialização inconsistente do veículo: POST/PUT devolvem `askingPrice` sem escala (`95000`) e timestamps com offset local (`-04:00`), enquanto GET/PATCH devolvem `95000.00` e `Z` (`VehicleResponse.from` usa a entidade em memória, sem refresh). Uniformizar (escala fixa no DTO e timestamps em UTC) | Baixa | Próxima task de vehicle (AF-020) | Aberto |
 | 31 | Fluxo de PR (ADR-001 §8.7) suspenso enquanto o `gh` não estiver autenticado: por decisão do dono (2026-11-16), os lotes são commitados direto na `develop` local, com a identidade dele, sem PR e sem push. Retomar branch + PR quando o `gh auth login` for feito (e liberar commit/push dos agentes em `.claude/settings.local.json`) | Média | Assim que o dono autenticar o `gh` | Aberto |
+| 32 | `deleteExpiredBatch` (refresh e reset): ordenar o lote por `expires_at` em vez de `id` (com `skip locked` a ordem por id não serve mais contra deadlock, e `expires_at` usa o índice da V8). Adiado: volume atual desprezível e mexer agora reabriria o ciclo (rev-perf/techlead, lote L2) | Baixa | Hardening | Aberto |
+| 33 | Forgot-password concorrente: o `SqlExceptionHelper` do Hibernate loga WARN+ERROR de `duplicate key ... uq_password_reset_tokens_pending_user` antes do INFO tratado do `PasswordResetService` (aceito pela ADR-001 §1.8, sem PII). Ao configurar alertas, filtrar esse ERROR esperado ou evitar a violação (ex.: `INSERT ... ON CONFLICT DO NOTHING`). Obs. do QA: N pedidos simultâneos podem gerar vários e-mails, e só o último link vale | Baixa | AF-046 (monitoramento) | Aberto |
 | 16 | Sprint 3: o portfólio público deve filtrar `active=true` | Média | Sprint 3 | Aberto |
 
 ### Infra e deploy
@@ -83,3 +80,9 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 | H16 | ITs sensíveis a carga (#9b) | `Awaitility.setDefaultTimeout(30 s)` e poll de 50 ms no `AbstractPostgresIT`; `ForgotPasswordQaIT` troca o limite de 1 s por latch (SMTP preso, a resposta 202 volta antes do envio terminar, sem relógio) (lote L1) |
 | H17 | Limpeza de SpotBugs (#10c) | `CT_CONSTRUCTOR_THROW`: `JwtConfig` sem validação no construtor (vai para `JwtProperties`) e `PasswordResetMailer` `final`. `EI_EXPOSE_REP`: real corrigido em `UserProfile.specialties` (cópia defensiva no getter e no setter). **Falsos positivos que ficam:** `VehicleDetailDto` (listas já imutáveis via `toList()`), beans injetados (`TokenService`, `SessionRevoker`, `VehicleController`: dependência do Spring, não estado mutável) e a associação JPA `user` em `RefreshToken`/`PasswordResetToken`/`UserProfile` (entidade gerenciada). O SpotBugs não roda no build (sem plugin); a verificação foi por leitura (lote L1) |
 | H18 | 5 warnings do `javac` de JSR-305 ausente (antigo 9d) | Decidido: ignorado. Não são warnings novos (ADR-001 §7.2); tirar os `@NonNull` dos overrides reabriria a inspeção do IntelliJ (§7.1); o `jsr305` seria dependência nova (§5.5) e foi abandonado. Somem na migração para Spring 7/JSpecify (lote L1) |
+| H19 | Refresh token guardado como hash SHA-256 (#1) | V8: coluna `token_hash`; o cru só existe com o cliente e nunca vai a banco nem log (ADR-001 §3.4). Tokens existentes apagados (aceitável antes do go-live; registrado no README) (lote L2) |
+| H20 | Invalidar o access token após a troca de senha (#2) | `users.password_changed_at` (V8) lido na mesma consulta do `ActiveAccountValidator`, que recusa JWT com `iat` anterior; vale para reset e troca autenticada. Sem blacklist; [ADR-004](adr/ADR-004-invalidar-access-token-apos-troca-de-senha.md) (lote L2) |
+| H21 | Índice único parcial de reset pendente por usuário (#5) | V8 `uq_password_reset_tokens_pending_user`; `requestReset` trata a violação como pedido simultâneo (1 pendente), com IT (lote L2) |
+| H22 | Limpeza agendada de tokens expirados (#6) | `ExpiredTokenCleaner` (`@Scheduled`, lotes de 1000, cron em `app.token-cleanup.cron`) e índices em `expires_at` (V8); testes unitário e IT (lote L2) |
+| H23 | Limites do executor `@Async` (#3, parte executor) | `applicationTaskExecutor` em pool (2 threads; cresce até 4 só com a fila de 100 cheia) via `spring.task.execution.*`; saturação descarta a tarefa com WARN (política em código, o Boot não tem propriedade para ela). O rate limit do forgot-password segue no #3 (AF-043) (lote L2) |
+| H24 | `allowCredentials(true)` removido do CORS (#7) | A API é stateless por Bearer, sem cookie; preflight sem `Access-Control-Allow-Credentials`, coberto no `FrontendUrlIT` (lote L2) |

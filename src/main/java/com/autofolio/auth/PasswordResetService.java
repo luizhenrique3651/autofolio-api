@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mail.MailException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -57,22 +58,39 @@ public class PasswordResetService {
             }
             var now = OffsetDateTime.now(clock);
             // Manutenção oportunista do usuário; falha aqui não impede gerar o token novo
+            boolean cleanupFailed = false;
             try {
                 tokenRepository.deleteExpiredOrUsedByUserId(userId, now);
                 tokenRepository.invalidateUnusedByUserId(userId);
             } catch (RuntimeException e) {
+                cleanupFailed = true;
                 log.warn("Falha na limpeza de tokens de redefinição (userId={}): {}", userId,
                         ExceptionSummary.describe(e));
             }
 
             // O banco guarda só o hash; o token cru vai apenas no e-mail
             var rawToken = UUID.randomUUID().toString();
-            tokenRepository.save(PasswordResetToken.builder()
-                    .user(user)
-                    .tokenHash(TokenHasher.sha256Hex(rawToken))
-                    .expiresAt(now.plus(TOKEN_TTL))
-                    .used(false)
-                    .build());
+            try {
+                tokenRepository.save(PasswordResetToken.builder()
+                        .user(user)
+                        .tokenHash(TokenHasher.sha256Hex(rawToken))
+                        .expiresAt(now.plus(TOKEN_TTL))
+                        .used(false)
+                        .build());
+            } catch (DataIntegrityViolationException e) {
+                if (cleanupFailed) {
+                    // O pendente antigo não foi invalidado: não há pedido simultâneo a culpar
+                    log.warn("Redefinição de senha: e-mail não enviado, token pendente anterior "
+                            + "não invalidado porque a limpeza falhou (userId={}): {}", userId,
+                            ExceptionSummary.describe(e));
+                } else {
+                    // Pedido simultâneo do mesmo usuário já criou o token pendente (índice único
+                    // parcial): fica 1 só pendente, e aquele pedido envia o e-mail
+                    log.info("Redefinição de senha: token pendente já criado por pedido "
+                            + "simultâneo (userId={}): {}", userId, ExceptionSummary.describe(e));
+                }
+                return;
+            }
             mailer.send(user.getEmail(), user.getName(), rawToken, TOKEN_TTL);
         } catch (MailException e) {
             // A mensagem de exceção de e-mail traz o endereço (PII): ERROR só com os tipos
@@ -112,6 +130,8 @@ public class PasswordResetService {
         }
         try {
             user.setPassword(passwordEncoder.encode(newPassword));
+            // Invalida os access tokens emitidos antes da troca (ActiveAccountValidator, ADR-004)
+            user.setPasswordChangedAt(OffsetDateTime.now(clock));
             int revoked = sessionRevoker.revokeAll(userId);
             log.info("Senha redefinida (userId={}, refreshTokensRevogados={})", userId, revoked);
         } catch (RuntimeException e) {

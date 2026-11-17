@@ -34,6 +34,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mail.MailSendException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -235,6 +236,8 @@ class PasswordResetServiceTest {
         service.resetPassword("raw-token", "NovaSenha1");
 
         assertThat(user.getPassword()).isEqualTo("hash-novo");
+        assertThat(user.getPasswordChangedAt())
+                .isEqualTo(OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC));
         verify(sessionRevoker).revokeAll(user.getId());
         assertThat(output.getOut()).contains("userId=" + user.getId())
                 .doesNotContain("raw-token").doesNotContain("NovaSenha1").doesNotContain(tokenHash);
@@ -286,5 +289,38 @@ class PasswordResetServiceTest {
                 .contains("Falha ao redefinir senha (userId=" + user.getId() + ")")
                 .contains("IllegalStateException").contains("causa raiz: IllegalStateException")
                 .doesNotContain("\tat ").doesNotContain("raw-token").doesNotContain("NovaSenha1");
+    }
+
+    @Test
+    @DisplayName("given token pendente criado por pedido simultâneo when salva then não envia "
+            + "e-mail nem propaga")
+    void givenConcurrentPendingToken_whenSave_thenSkipsMail(CapturedOutput output) {
+        when(userRepository.findByEmail("luiz@teste.com")).thenReturn(Optional.of(user));
+        when(tokenRepository.save(any(PasswordResetToken.class)))
+                .thenThrow(new DataIntegrityViolationException("uq"));
+
+        service.requestReset("luiz@teste.com");
+
+        verify(mailer, never()).send(anyString(), anyString(), anyString(), any());
+        assertThat(output.getOut()).contains("pedido simultâneo").contains("userId=" + user.getId())
+                .contains("DataIntegrityViolationException").doesNotContain("ERROR");
+    }
+
+    @Test
+    @DisplayName("given limpeza falhou e violação no save when pede then WARN de e-mail não "
+            + "enviado, sem culpar pedido simultâneo")
+    void givenCleanupFailedAndViolation_whenRequest_thenWarnsMailNotSent(CapturedOutput output) {
+        when(userRepository.findByEmail("luiz@teste.com")).thenReturn(Optional.of(user));
+        doThrow(new IllegalStateException("db")).when(tokenRepository)
+                .invalidateUnusedByUserId(any());
+        when(tokenRepository.save(any(PasswordResetToken.class)))
+                .thenThrow(new DataIntegrityViolationException("uq"));
+
+        service.requestReset("luiz@teste.com");
+
+        verify(mailer, never()).send(anyString(), anyString(), anyString(), any());
+        assertThat(output.getOut()).contains("WARN").contains("e-mail não enviado")
+                .contains("userId=" + user.getId()).contains("DataIntegrityViolationException")
+                .doesNotContain("pedido simultâneo");
     }
 }

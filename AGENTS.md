@@ -40,6 +40,7 @@ Ficam em [`docs/adr/`](docs/adr/). Hoje:
 | [ADR-001](docs/adr/ADR-001-padroes-obrigatorios-de-engenharia.md) | Regras obrigatórias de engenharia (logs, erros, segurança, I/O, configuração, testes, qualidade, processo) e desvios conscientes do roadmap |
 | [ADR-002](docs/adr/ADR-002-estilo-de-codigo-checkstyle-google-4-espacos.md) | Google Java Style com indentação de 4 espaços, verificado pelo Checkstyle no build |
 | [ADR-003](docs/adr/ADR-003-404-para-recurso-de-outro-usuario.md) | Recurso de outro usuário responde 404, igual a inexistente |
+| [ADR-004](docs/adr/ADR-004-invalidar-access-token-apos-troca-de-senha.md) | Access token anterior à troca de senha é recusado (`password_changed_at` x `iat`) |
 
 **Como usar:**
 - **Ao revisar**, cite a regra violada: `viola ADR-001 §1.6`.

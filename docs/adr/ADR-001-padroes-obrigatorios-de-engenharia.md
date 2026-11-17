@@ -59,14 +59,15 @@ As regras abaixo são **obrigatórias**. Revisões devem tratar qualquer violaç
 
 1. **JWT de acesso** HS256 via `spring-boot-starter-oauth2-resource-server` (Nimbus), sem filtro JWT próprio. Validade de 1 hora. A chave tem no mínimo 32 bytes.
 2. **Rotas públicas ignoram Bearer inválido** (`BearerTokenResolver`). Um token expirado no header não pode derrubar login, refresh ou portfólio.
-3. **Refresh token opaco** (UUID), validade de 30 dias, persistido, não rotacionado, com vários dispositivos por usuário.
+3. **Refresh token opaco** (UUID), validade de 30 dias, persistido apenas como **hash SHA-256** (`token_hash`; o cru só existe com o cliente), não rotacionado, com vários dispositivos por usuário.
 4. **Token de uso único** (redefinição de senha) é armazenado **apenas como hash SHA-256** e consumido de forma **atômica**, por `UPDATE` condicional na mesma transação da operação.
 5. **Senha:** BCrypt força 12 e a política `@StrongPassword` (8 a 72 bytes, 1 número, 1 maiúscula). A política vale igual no cadastro e na redefinição: o cadastro nunca exige menos que a redefinição.
 6. **Redefinir a senha** revoga todos os refresh tokens e os demais tokens de reset pendentes do usuário.
 
 ### 4. Performance e I/O
 
-1. **I/O lento** (SMTP, chamadas externas) roda fora da requisição (`@Async` sobre virtual threads), **sem transação nem conexão de banco aberta** durante a chamada.
+1. **I/O lento** (SMTP, chamadas externas) roda fora da requisição (`@Async` num pool limitado de threads de plataforma: core 2, max 4, fila de 100, tarefa descartada com WARN ao saturar; `AsyncConfig`), **sem transação nem conexão de banco aberta** durante a chamada.
+   O executor padrão do Spring Boot com virtual threads é ilimitado (uma thread por tarefa, sem fila nem rejeição), então uma rajada de pedidos esgotaria SMTP e conexões; o pool limitado dá teto, fila e descarte com log. O descarte (e não rodar na thread da requisição) preserva o tempo de resposta uniforme do forgot-password (§3, sem enumeração).
 2. **Todo cliente de rede tem timeout explícito.** SMTP: 5 segundos para conexão, leitura e escrita.
 3. **`spring.jpa.open-in-view: false`.** Operações de CPU caras, como BCrypt, não seguram conexão do pool.
 4. **Health check não depende de recurso não crítico.** `management.health.mail.enabled: false`.

@@ -15,6 +15,21 @@ spring:
         # pgjdbc: conexão TCP com o servidor, em segundos
         connectTimeout: 4
   
+  # Executor do @Async (AsyncConfig): pool limitado com fila (ADR-001 §4). O pool tem core-size
+  # threads e só cresce até max-size quando a fila (queue-capacity) enche. Tarefas além de
+  # max-size + queue-capacity são descartadas com log WARN (hoje só o e-mail de redefinição de senha)
+  task:
+    execution:
+      thread-name-prefix: async-
+      pool:
+        core-size: 2
+        max-size: 4
+        queue-capacity: 100
+        keep-alive: 60s
+      shutdown:
+        await-termination: true
+        await-termination-period: 10s
+
   # Java 21 Virtual Threads Activation (Global)
   threads:
     virtual:
@@ -91,10 +106,13 @@ cloudinary:
 jwt:
   secret: ${JWT_SECRET}
 
-# Remetente dos e-mails transacionais (alguns provedores usam usuário fixo, ex.: "apikey", então não derivar de MAIL_USER)
 app:
+  # Remetente dos e-mails transacionais (alguns provedores usam usuário fixo, ex.: "apikey", então não derivar de MAIL_USER)
   mail:
     from: ${MAIL_FROM:noreply@autofolio.com}
+  # Limpeza agendada de tokens expirados (ExpiredTokenCleaner): todo dia às 03:00 no fuso do negócio
+  token-cleanup:
+    cron: "0 0 3 * * *"
 
 # Pattern de log com o requestId (MDC) para rastrear a requisição, inclusive nas tarefas @Async
 logging:

@@ -104,9 +104,9 @@ public class SecurityConfig {
         // Permite ao frontend ler o id de rastreio devolvido pela API
         configuration.setExposedHeaders(List.of(RequestIdFilter.HEADER));
         
-        // Permite o envio de cookies/credentials se necessário (útil para alguns fluxos JWT)
-        configuration.setAllowCredentials(true);
-        
+        // Sem allowCredentials: a API é stateless por Bearer no header Authorization, sem cookie
+        // (o preflight não devolve Access-Control-Allow-Credentials)
+
         // Tempo que o navegador pode manter a resposta do pre-flight em cache
         configuration.setMaxAge(3600L);
 

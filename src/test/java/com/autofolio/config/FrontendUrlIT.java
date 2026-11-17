@@ -69,6 +69,8 @@ class FrontendUrlIT extends AbstractPostgresIT {
                         .header("Access-Control-Request-Headers", RequestIdFilter.HEADER))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", ORIGIN))
+                // API stateless por Bearer: sem cookie, o preflight não anuncia credenciais
+                .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"))
                 .andExpect(header().string("Access-Control-Allow-Headers",
                 containsString(RequestIdFilter.HEADER)));
     }

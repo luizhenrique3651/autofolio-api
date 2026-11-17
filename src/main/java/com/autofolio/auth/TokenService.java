@@ -6,6 +6,7 @@ import com.autofolio.auth.dto.AccessTokenGrant;
 import com.autofolio.auth.dto.TokenPair;
 import com.autofolio.auth.repository.RefreshTokenRepository;
 import com.autofolio.shared.exception.InvalidRefreshTokenException;
+import com.autofolio.shared.security.TokenHasher;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,15 +47,17 @@ public class TokenService {
         Instant now = clock.instant();
         String accessToken = encodeAccessToken(user, now);
 
+        // O banco guarda só o hash; o token cru vai apenas na resposta ao cliente
+        var rawToken = UUID.randomUUID().toString();
         var refreshToken = RefreshToken.builder()
                 .user(user)
-                .token(UUID.randomUUID().toString())
+                .tokenHash(TokenHasher.sha256Hex(rawToken))
                 .expiresAt(OffsetDateTime.ofInstant(now.plus(REFRESH_TOKEN_TTL), ZoneOffset.UTC))
                 .revoked(false)
                 .build();
         refreshTokenRepository.save(refreshToken);
 
-        return new TokenPair(accessToken, refreshToken.getToken(), ACCESS_TOKEN_TTL.toSeconds());
+        return new TokenPair(accessToken, rawToken, ACCESS_TOKEN_TTL.toSeconds());
     }
 
     /**
@@ -63,7 +66,7 @@ public class TokenService {
      */
     @Transactional(noRollbackFor = InvalidRefreshTokenException.class)
     public AccessTokenGrant refresh(String token) {
-        var refreshToken = refreshTokenRepository.findByToken(token)
+        var refreshToken = refreshTokenRepository.findByTokenHash(TokenHasher.sha256Hex(token))
                 .orElseThrow(() -> {
                     log.warn("Refresh recusado: token inexistente");
                     return new InvalidRefreshTokenException();

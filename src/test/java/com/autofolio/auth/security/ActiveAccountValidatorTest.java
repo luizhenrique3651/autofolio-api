@@ -9,8 +9,13 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.autofolio.auth.repository.AccountState;
 import com.autofolio.auth.repository.UserRepository;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,7 +50,8 @@ class ActiveAccountValidatorTest {
     @DisplayName("Conta ativa: token válido")
     void shouldAcceptActiveAccount() {
         var id = UUID.randomUUID();
-        when(userRepository.existsByIdAndActiveTrue(id)).thenReturn(true);
+        when(userRepository.findAccountStateById(id))
+                .thenReturn(Optional.of(new AccountState(true, null)));
 
         assertThat(validator.validate(jwt(id.toString())).hasErrors()).isFalse();
     }
@@ -54,7 +60,8 @@ class ActiveAccountValidatorTest {
     @DisplayName("Conta inexistente ou desativada: falha invalid_token genérico e WARN com userId")
     void shouldRejectInactiveAccount(CapturedOutput output) {
         var id = UUID.randomUUID();
-        when(userRepository.existsByIdAndActiveTrue(id)).thenReturn(false);
+        when(userRepository.findAccountStateById(id))
+                .thenReturn(Optional.of(new AccountState(false, null)));
 
         var result = validator.validate(jwt(id.toString()));
 
@@ -79,7 +86,7 @@ class ActiveAccountValidatorTest {
             + "userId e tipos; stacktrace só no DEBUG")
     void shouldSignalInfrastructureFailure() {
         var id = UUID.randomUUID();
-        when(userRepository.existsByIdAndActiveTrue(id))
+        when(userRepository.findAccountStateById(id))
                 .thenThrow(new DataAccessResourceFailureException("conexão recusada",
                         new SQLException("senha=segredo")));
         var logger = (Logger) LoggerFactory.getLogger(ActiveAccountValidator.class);
@@ -108,5 +115,74 @@ class ActiveAccountValidatorTest {
         assertThat(debugs).hasSize(1);
         assertThat(debugs.getFirst().getThrowableProxy().getClassName())
                 .isEqualTo(DataAccessResourceFailureException.class.getName());
+    }
+
+    private static Jwt jwtIssuedAt(UUID id, Instant issuedAt) {
+        var builder = Jwt.withTokenValue("t").header("alg", "HS256").subject(id.toString());
+        if (issuedAt != null) {
+            builder.issuedAt(issuedAt);
+        }
+        return builder.build();
+    }
+
+    @Test
+    @DisplayName("given conta conhecida e inexistente when valida then recusa conta inexistente")
+    void givenMissingAccount_whenValidate_thenRejects() {
+        var id = UUID.randomUUID();
+        when(userRepository.findAccountStateById(id)).thenReturn(Optional.empty());
+
+        assertThat(validator.validate(jwt(id.toString())).hasErrors()).isTrue();
+    }
+
+    @Test
+    @DisplayName("given token emitido antes da troca de senha when valida then 401 com WARN")
+    void givenTokenIssuedBeforePasswordChange_whenValidate_thenRejects(CapturedOutput output) {
+        var id = UUID.randomUUID();
+        var changedAt = OffsetDateTime.of(2026, 1, 1, 12, 0, 0, 500_000_000, ZoneOffset.UTC);
+        when(userRepository.findAccountStateById(id))
+                .thenReturn(Optional.of(new AccountState(true, changedAt)));
+
+        var result = validator.validate(jwtIssuedAt(id, Instant.parse("2026-01-01T11:59:59Z")));
+
+        assertThat(result.hasErrors()).isTrue();
+        assertThat(result.getErrors().iterator().next().getErrorCode())
+                .isEqualTo("invalid_token");
+        assertThat(output.getOut()).contains("token emitido antes da troca de senha")
+                .contains("userId=" + id);
+    }
+
+    @Test
+    @DisplayName("given token emitido no mesmo segundo da troca ou depois when valida then aceita")
+    void givenTokenIssuedAtOrAfterPasswordChange_whenValidate_thenAccepts() {
+        var id = UUID.randomUUID();
+        var changedAt = OffsetDateTime.of(2026, 1, 1, 12, 0, 0, 500_000_000, ZoneOffset.UTC);
+        when(userRepository.findAccountStateById(id))
+                .thenReturn(Optional.of(new AccountState(true, changedAt)));
+
+        assertThat(validator.validate(jwtIssuedAt(id, Instant.parse("2026-01-01T12:00:00Z")))
+                .hasErrors()).isFalse();
+        assertThat(validator.validate(jwtIssuedAt(id, Instant.parse("2026-01-01T12:00:01Z")))
+                .hasErrors()).isFalse();
+    }
+
+    @Test
+    @DisplayName("given senha trocada e token sem iat when valida then recusa")
+    void givenPasswordChangedAndTokenWithoutIat_whenValidate_thenRejects() {
+        var id = UUID.randomUUID();
+        when(userRepository.findAccountStateById(id)).thenReturn(Optional.of(
+                new AccountState(true, OffsetDateTime.of(2026, 1, 1, 12, 0, 0, 0,
+                        ZoneOffset.UTC))));
+
+        assertThat(validator.validate(jwtIssuedAt(id, null)).hasErrors()).isTrue();
+    }
+
+    @Test
+    @DisplayName("given senha nunca trocada when valida then aceita qualquer iat")
+    void givenPasswordNeverChanged_whenValidate_thenAccepts() {
+        var id = UUID.randomUUID();
+        when(userRepository.findAccountStateById(id))
+                .thenReturn(Optional.of(new AccountState(true, null)));
+
+        assertThat(validator.validate(jwtIssuedAt(id, null)).hasErrors()).isFalse();
     }
 }

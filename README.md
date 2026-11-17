@@ -109,7 +109,7 @@ As rotas privadas exigem `Authorization: Bearer <accessToken>`.
 |---|---|---|---|
 | `GET` | `/api/v1/users/me` | Dados do usuário autenticado e do perfil | `200`, `401` |
 | `PATCH` | `/api/v1/users/me/slug` | Altera o slug do portfólio; devolve o slug e um novo access token (o slug é claim do JWT) | `200`, `400`, `401`, `409` |
-| `PATCH` | `/api/v1/users/me/password` | Altera a senha (exige a senha atual; `401` também significa senha atual incorreta) e revoga os refresh tokens | `204`, `400`, `401` |
+| `PATCH` | `/api/v1/users/me/password` | Altera a senha (exige a senha atual; `401` também significa senha atual incorreta) e revoga os refresh tokens. **O access token usado na chamada passa a responder `401`** (ADR-004): o cliente deve refazer o login com a nova senha | `204`, `400`, `401` |
 | `DELETE` | `/api/v1/users/me` | Desativa a conta (soft delete; exige a senha; `401` também significa senha incorreta) e revoga os refresh tokens | `204`, `400`, `401` |
 
 ### Perfil (`/api/v1/profile`, autenticada)
@@ -171,14 +171,18 @@ Todo erro responde `application/problem+json`:
 ## 🔐 Segurança
 
 - **JWT de acesso** HS256, validade de **1 hora**, claims `sub` (userId), `slug`, `iat` e `exp`.
-- **Refresh token** opaco (UUID), validade de **30 dias**, persistido em `refresh_tokens`. Permite vários dispositivos e não é rotacionado.
+- **Refresh token** opaco (UUID), validade de **30 dias**, persistido em `refresh_tokens` apenas como **hash SHA-256** (`token_hash`; o valor cru só existe com o cliente e nunca vai a banco nem log). Permite vários dispositivos e não é rotacionado. A migration V8 apagou os refresh tokens existentes (estavam em texto puro): todo usuário precisa fazer login uma vez após o deploy (aceitável antes do go-live).
 - **Senhas** com BCrypt força 12. A política (`@StrongPassword`) vale para cadastro e redefinição: mínimo de 8 caracteres, no máximo 72 bytes, com ao menos 1 número e 1 letra maiúscula.
 - **Sem enumeração de usuários**: login responde o mesmo 401 para e-mail inexistente e senha errada (inclusive no tempo de resposta), e `forgot-password` responde sempre 202.
 - **Token de redefinição**: UUID com validade de 1 hora, guardado apenas como **hash SHA-256** e consumido de forma atômica. Após a redefinição, todos os refresh tokens do usuário e os demais tokens de reset pendentes são revogados.
 - **Logs sem dados sensíveis**: nunca registram token, hash completo, senha ou e-mail. Falhas são logadas com `userId` e tipo da exceção.
-- **CORS** liberado apenas para `FRONTEND_URL`. CSRF desabilitado (API stateless).
+- **CORS** liberado apenas para `FRONTEND_URL`, sem `allowCredentials` (a API usa Bearer no header, sem cookie). CSRF desabilitado (API stateless).
+- **Access token x troca de senha**: redefinir ou alterar a senha grava `users.password_changed_at`, e o `ActiveAccountValidator` recusa (401) o JWT com `iat` anterior a ele, sem lista de tokens revogados ([ADR-004](docs/adr/ADR-004-invalidar-access-token-apos-troca-de-senha.md)). O JWT tem precisão de segundos: um token emitido no mesmo segundo, antes da troca, ainda passa.
+- **Reset pendente**: índice único parcial garante no máximo 1 token de redefinição não usado por usuário (pedidos simultâneos de `forgot-password` deixam 1 pendente).
+- **Limpeza agendada**: `ExpiredTokenCleaner` apaga em lotes de 1000 os refresh tokens e tokens de redefinição expirados, todo dia às 03:00 (`app.token-cleanup.cron`, fuso `business.zone`).
+- **Executor `@Async`**: pool limitado em `spring.task.execution.*` (2 threads fixas; só cresce até 4 quando a fila de 100 enche); acima disso a tarefa é descartada com `WARN` (hoje só o e-mail de redefinição, o rate limit é a AF-043).
 
-- **Conta ativa**: o `JwtDecoder` valida assinatura, expiração e, via `ActiveAccountValidator`, se a conta existe e está ativa (uma consulta por PK por requisição autenticada). Token de conta desativada responde o mesmo 401 do token inválido.
+- **Conta ativa**: o `JwtDecoder` valida assinatura, expiração e, via `ActiveAccountValidator`, se a conta existe, está ativa e não trocou a senha depois da emissão do token (uma consulta por PK por requisição autenticada). Token de conta desativada responde o mesmo 401 do token inválido.
 
 Rotas públicas: `/api/v1/auth/**`, `/api/v1/portfolio/**` e a documentação Swagger. Todo o resto exige JWT.
 
@@ -197,6 +201,7 @@ PostgreSQL com migrations em `src/main/resources/db/migration`:
 | `V5__add_user_active_and_profile_specialties.sql` | `users.active` (soft delete) e `user_profiles.specialties` |
 | `V6__add_vehicle_details.sql` | `vehicles`: cor, motor, câmbio e combustível (ENUMs `transmission_type` e `fuel_type`) e CHECKs de ano, km e preço |
 | `V7__vehicle_list_support.sql` | `vehicles.status` NOT NULL, `deleted_at` (soft delete) e índice parcial `(user_id, status, created_at DESC)` da listagem |
+| `V8__token_security_hardening.sql` | Refresh token como hash (`token_hash`, tokens antigos apagados), `users.password_changed_at`, índice único parcial de reset pendente por usuário e índices em `expires_at` |
 
 O Hibernate roda com `ddl-auto: validate`: quem altera o schema é sempre o Flyway.
 

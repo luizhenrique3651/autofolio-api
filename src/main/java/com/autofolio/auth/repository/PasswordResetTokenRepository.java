@@ -52,4 +52,18 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
             + "where t.user.id = :userId and (t.used = true or t.expiresAt <= :now)")
     void deleteExpiredOrUsedByUserId(@Param("userId") UUID userId,
             @Param("now") OffsetDateTime now);
+
+    /**
+     * Remove até {@code limit} tokens expirados (qualquer usuário) e devolve quantos removeu.
+     * O CTE {@code materialized} é necessário: com subselect
+     * {@code IN (... limit ... for update skip locked)} o Postgres pode reavaliar o subselect por
+     * linha e apagar mais que o limite.
+     */
+    @Transactional
+    @Modifying
+    @Query(value = "with batch as materialized (select id from password_reset_tokens "
+            + "where expires_at <= :now order by id limit :limit for update skip locked) "
+            + "delete from password_reset_tokens t using batch where t.id = batch.id",
+            nativeQuery = true)
+    int deleteExpiredBatch(@Param("now") OffsetDateTime now, @Param("limit") int limit);
 }

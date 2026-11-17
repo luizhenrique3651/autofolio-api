@@ -79,7 +79,7 @@ class AccountLookupFailureIT extends AbstractPostgresIT {
         var token = objectMapper.readTree(register.getResponse()
                 .getContentAsString(StandardCharsets.UTF_8)).get("accessToken").asText();
         doThrow(new DataAccessResourceFailureException("conexão recusada"))
-                .when(userRepository).existsByIdAndActiveTrue(any());
+                .when(userRepository).findAccountStateById(any());
 
         var result = mockMvc.perform(get("/api/v1/users/me")
                 .header("Authorization", "Bearer " + token)

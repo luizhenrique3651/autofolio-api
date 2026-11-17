@@ -36,17 +36,21 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
 
     /**
-     * Indica se existe conta ativa com o id. Consulta leve por chave primária, usada pelo
-     * validador do JWT a cada requisição autenticada.
+     * Estado de autenticação da conta (ativa e momento da última troca de senha) numa única
+     * consulta leve por chave primária, usada pelo validador do JWT a cada requisição autenticada.
+     * Vazio se a conta não existe.
      */
-    boolean existsByIdAndActiveTrue(UUID id);
+    @Query("select new com.autofolio.auth.repository.AccountState(u.active, u.passwordChangedAt) "
+            + "from User u where u.id = :id")
+    Optional<AccountState> findAccountStateById(@Param("id") UUID id);
 
     /**
      * Atualiza o hash da senha de uma conta ativa sem sobrescrever os demais campos (a entidade
      * lida fora de transação fica desatualizada). Devolve 0 se a conta foi desativada no meio.
      */
     @Modifying
-    @Query("update User u set u.password = :hash, u.updatedAt = :now "
+    @Query("update User u set u.password = :hash, u.updatedAt = :now, "
+            + "u.passwordChangedAt = :now "
             + "where u.id = :id and u.active = true")
     int updatePassword(@Param("id") UUID id, @Param("hash") String hash,
             @Param("now") OffsetDateTime now);

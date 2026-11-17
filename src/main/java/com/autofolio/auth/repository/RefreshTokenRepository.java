@@ -1,6 +1,7 @@
 package com.autofolio.auth.repository;
 
 import com.autofolio.auth.domain.RefreshToken;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -17,10 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
     /**
-     * Busca o refresh token pelo valor, carregando o usuário na mesma consulta.
+     * Busca o refresh token pelo hash SHA-256, carregando o usuário na mesma consulta.
      */
     @EntityGraph(attributePaths = "user")
-    Optional<RefreshToken> findByToken(String token);
+    Optional<RefreshToken> findByTokenHash(String tokenHash);
 
     /**
      * Remove por id sem carregar a entidade: idempotente sob concorrência (0 linhas não é erro).
@@ -37,4 +38,18 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
     @Query("update RefreshToken r set r.revoked = true where r.user.id = :userId "
             + "and r.revoked = false")
     int revokeAllByUserId(@Param("userId") UUID userId);
+
+    /**
+     * Remove até {@code limit} tokens expirados e devolve quantos removeu (limpeza em lote, para
+     * não segurar um lock longo nem uma transação gigante). O CTE {@code materialized} é
+     * necessário: com subselect {@code IN (... limit ... for update skip locked)} o Postgres pode
+     * reavaliar o subselect por linha e apagar mais que o limite.
+     */
+    @Transactional
+    @Modifying
+    @Query(value = "with batch as materialized (select id from refresh_tokens "
+            + "where expires_at <= :now order by id limit :limit for update skip locked) "
+            + "delete from refresh_tokens t using batch where t.id = batch.id",
+            nativeQuery = true)
+    int deleteExpiredBatch(@Param("now") OffsetDateTime now, @Param("limit") int limit);
 }

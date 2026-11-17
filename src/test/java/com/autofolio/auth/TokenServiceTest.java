@@ -12,6 +12,7 @@ import com.autofolio.auth.domain.RefreshToken;
 import com.autofolio.auth.domain.User;
 import com.autofolio.auth.repository.RefreshTokenRepository;
 import com.autofolio.shared.exception.InvalidRefreshTokenException;
+import com.autofolio.shared.security.TokenHasher;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -38,6 +39,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 class TokenServiceTest {
 
     private static final String TOKEN = "tok-secreto-123";
+    private static final String HASH = TokenHasher.sha256Hex(TOKEN);
 
     private final SecretKeySpec key = new SecretKeySpec(
             "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8), "HmacSHA256");
@@ -64,8 +66,10 @@ class TokenServiceTest {
         var captor = ArgumentCaptor.forClass(RefreshToken.class);
         verify(repository).save(captor.capture());
         var saved = captor.getValue();
-        assertThat(saved.getToken()).isEqualTo(tokens.refreshToken());
-        assertThat(UUID.fromString(saved.getToken())).isNotNull();
+        // O banco guarda só o hash; o cru (UUID) vai ao cliente e nunca é persistido
+        assertThat(saved.getTokenHash()).isEqualTo(TokenHasher.sha256Hex(tokens.refreshToken()))
+                .isNotEqualTo(tokens.refreshToken());
+        assertThat(UUID.fromString(tokens.refreshToken())).isNotNull();
         assertThat(saved.getUser()).isSameAs(user);
         assertThat(saved.isRevoked()).isFalse();
         assertThat(saved.getExpiresAt().toInstant())
@@ -93,7 +97,7 @@ class TokenServiceTest {
     @Test
     @DisplayName("Refresh: token inexistente lança InvalidRefreshTokenException")
     void shouldRejectUnknown(CapturedOutput output) {
-        when(repository.findByToken(TOKEN)).thenReturn(Optional.empty());
+        when(repository.findByTokenHash(HASH)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> tokenService.refresh(TOKEN))
                 .isInstanceOf(InvalidRefreshTokenException.class);
@@ -174,10 +178,10 @@ class TokenServiceTest {
     }
 
     private RefreshToken storedToken(User user, Instant expiresAt, boolean revoked) {
-        var rt = RefreshToken.builder().id(UUID.randomUUID()).user(user).token(TOKEN)
+        var rt = RefreshToken.builder().id(UUID.randomUUID()).user(user).tokenHash(HASH)
                 .revoked(revoked)
                 .expiresAt(OffsetDateTime.ofInstant(expiresAt, ZoneOffset.UTC)).build();
-        when(repository.findByToken(TOKEN)).thenReturn(Optional.of(rt));
+        when(repository.findByTokenHash(HASH)).thenReturn(Optional.of(rt));
         return rt;
     }
 

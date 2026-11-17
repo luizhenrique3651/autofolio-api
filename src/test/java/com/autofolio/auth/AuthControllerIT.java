@@ -163,9 +163,9 @@ class AuthControllerIT extends AbstractPostgresIT {
 
         assertThat(jwtDecoder.decode(json.get("accessToken").asText()).getSubject())
                 .isEqualTo(json.get("user").get("id").asText());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token = ?",
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token_hash = ?",
                 Integer.class,
-                json.get("refreshToken").asText())).isEqualTo(1);
+                TokenHasher.sha256Hex(json.get("refreshToken").asText()))).isEqualTo(1);
     }
 
     @Test
@@ -214,7 +214,7 @@ class AuthControllerIT extends AbstractPostgresIT {
 
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT user_id::text AS user_id, expires_at, revoked FROM refresh_tokens "
-                + "WHERE token = ?", refresh);
+                + "WHERE token_hash = ?", TokenHasher.sha256Hex(refresh));
         assertThat(row.get("user_id")).isEqualTo(userId);
         assertThat((Boolean) row.get("revoked")).isFalse();
         var expiresAt = ((Timestamp) row.get("expires_at")).toInstant().atOffset(ZoneOffset.UTC);
@@ -335,8 +335,8 @@ class AuthControllerIT extends AbstractPostgresIT {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens", Integer.class))
                 .isEqualTo(before);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token = ?",
-                Integer.class, rt)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token_hash = ?",
+                Integer.class, TokenHasher.sha256Hex(rt))).isEqualTo(1);
     }
 
     @Test
@@ -351,11 +351,12 @@ class AuthControllerIT extends AbstractPostgresIT {
     void refreshRevokedToken() throws Exception {
         register();
         var revoked = body(login(EMAIL, PASSWORD)).get("refreshToken").asText();
-        jdbc.update("UPDATE refresh_tokens SET revoked = true WHERE token = ?", revoked);
+        jdbc.update("UPDATE refresh_tokens SET revoked = true WHERE token_hash = ?",
+                TokenHasher.sha256Hex(revoked));
 
         assertThat(refresh(revoked).getResponse().getStatus()).isEqualTo(401);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token = ?",
-                Integer.class, revoked)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token_hash = ?",
+                Integer.class, TokenHasher.sha256Hex(revoked))).isEqualTo(1);
     }
 
     @Test
@@ -364,14 +365,14 @@ class AuthControllerIT extends AbstractPostgresIT {
         register();
         var expired = body(login(EMAIL, PASSWORD)).get("refreshToken").asText();
         jdbc.update("UPDATE refresh_tokens SET expires_at = now() - interval '1 minute' "
-                + "WHERE token = ?", expired);
+                + "WHERE token_hash = ?", TokenHasher.sha256Hex(expired));
 
         var result = refresh(expired);
         assertThat(result.getResponse().getStatus()).isEqualTo(401);
         assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .contains("Refresh token inválido ou expirado.");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token = ?",
-                Integer.class, expired)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token_hash = ?",
+                Integer.class, TokenHasher.sha256Hex(expired))).isZero();
     }
 
     @Test
@@ -398,9 +399,10 @@ class AuthControllerIT extends AbstractPostgresIT {
         register();
         var revoked = body(login(EMAIL, PASSWORD)).get("refreshToken").asText();
         var expired = body(login(EMAIL, PASSWORD)).get("refreshToken").asText();
-        jdbc.update("UPDATE refresh_tokens SET revoked = true WHERE token = ?", revoked);
+        jdbc.update("UPDATE refresh_tokens SET revoked = true WHERE token_hash = ?",
+                TokenHasher.sha256Hex(revoked));
         jdbc.update("UPDATE refresh_tokens SET expires_at = now() - interval '1 second' "
-                + "WHERE token = ?", expired);
+                + "WHERE token_hash = ?", TokenHasher.sha256Hex(expired));
         var normalized = new HashSet<String>();
         for (var t : List.of("nao-existe", revoked, expired)) {
             var r = refresh(t);
@@ -420,15 +422,15 @@ class AuthControllerIT extends AbstractPostgresIT {
         register();
         var a = body(login(EMAIL, PASSWORD)).get("refreshToken").asText();
         jdbc.update("UPDATE refresh_tokens SET expires_at = now() - interval '1 minute', "
-                + "revoked = true WHERE token = ?", a);
+                + "revoked = true WHERE token_hash = ?", TokenHasher.sha256Hex(a));
         assertThat(refresh(a).getResponse().getStatus()).isEqualTo(401);
         assertThat(refresh(a).getResponse().getStatus()).isEqualTo(401);
         var b = body(login(EMAIL, PASSWORD)).get("refreshToken").asText();
         assertThat(refresh(b).getResponse().getStatus()).isEqualTo(200);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token = ?",
-                Integer.class, a)).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token = ?",
-                Integer.class, b)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token_hash = ?",
+                Integer.class, TokenHasher.sha256Hex(a))).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token_hash = ?",
+                Integer.class, TokenHasher.sha256Hex(b))).isEqualTo(1);
     }
 
     @Test
@@ -439,8 +441,9 @@ class AuthControllerIT extends AbstractPostgresIT {
         for (int round = 0; round < 15; round++) {
             // Insere direto no banco: evita o custo de BCrypt de um login por rodada
             var rt = UUID.randomUUID().toString();
-            jdbc.update("INSERT INTO refresh_tokens (user_id, token, expires_at) "
-                    + "VALUES (?, ?, now() - interval '1 minute')", userId, rt);
+            jdbc.update("INSERT INTO refresh_tokens (user_id, token_hash, expires_at) "
+                    + "VALUES (?, ?, now() - interval '1 minute')", userId,
+                    TokenHasher.sha256Hex(rt));
             var go = new CountDownLatch(1);
             try (ExecutorService pool = Executors.newFixedThreadPool(4)) {
                 try {
@@ -461,8 +464,9 @@ class AuthControllerIT extends AbstractPostgresIT {
                     pool.shutdownNow();
                 }
             }
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE token = ?",
-                    Integer.class, rt)).isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM refresh_tokens WHERE token_hash = ?",
+                    Integer.class, TokenHasher.sha256Hex(rt))).isZero();
         }
     }
 
