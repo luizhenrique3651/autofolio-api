@@ -27,7 +27,7 @@ Não leia o repositório inteiro antes de começar. Carregue contexto **em camad
 | Autenticação, senha, tokens, conta | §3 (segurança) | `auth/`, `auth.security/`, `config/SecurityConfig` |
 | I/O externo, banco, performance | §4 (performance e I/O) | `config/CloudinaryProperties`, `application.yml` |
 | Configuração, `.env`, profiles, migrations | §5 (configuração) | README → "Variáveis de ambiente" e "Profiles" |
-| Testes | §6 (testes) | `AbstractPostgresIT`, `ApplicationContextIT` |
+| Testes (inclusive nome `given_when_then`) | §6 (testes) | `AbstractPostgresIT`, `ApplicationContextIT` |
 | Estilo, lint, warnings | §7 (qualidade) | [ADR-002](docs/adr/ADR-002-estilo-de-codigo-checkstyle-google-4-espacos.md) |
 | Commits, revisão, entrega | §8 (processo) | §4 deste arquivo |
 
@@ -67,6 +67,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev            # API local (Postg
 ## 4. Processo de entrega
 
 - **Agentes nunca fazem commit, push, reset ou checkout de arquivos, nem criam branches.** Quem commita é o dono do repositório, ao fim de cada task.
+- **Branches:** cada task numa `feature/AF-XXX` a partir da `develop`, integrada por PR; produção é a `master`. O agente entrega os comandos, o dono executa (ADR-001 §8.7).
 - **Fluxo de cada task:** implementação → revisão de erros do projeto inteiro, **sempre primeiro e sozinha** → revisões de arquitetura, performance e manutenibilidade (em paralelo, só depois da de erros) → revisão geral do tech lead → warnings → QA funcional → commit pelo dono. Mudança de produção feita depois de uma aprovação volta ao ciclo (ADR-001 §8.2).
 - **Várias tasks sem commit entre elas** (quando o dono autoriza): snapshot não destrutivo por task e, no fim, comandos prontos para um commit por task (ADR-001 §8.6). Os scripts `snap.sh` e `taskdiff.sh` ficam em `~/.cache/egeon-autofolio/`.
 - **Mensagem de commit:** Conventional Commits com o id do card, ex.: `feat(AF-017): implementar listagem de veículos` (ADR-001 §8.5).

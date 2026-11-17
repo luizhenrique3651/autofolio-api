@@ -90,6 +90,7 @@ As regras abaixo são **obrigatórias**. Revisões devem tratar qualquer violaç
 5. **O comando oficial** `mvn test -Dtest='*Test,*IT' -Dsurefire.runOrder=random` e o `mvn verify` (que cobra o check de cobertura da §6.7) passam antes de qualquer revisão.
 6. **Testes independentes de ordem e de ambiente.** A suíte inteira passa numa única JVM em ordem aleatória (`mvn test -Dtest='*Test,*IT' -Dsurefire.runOrder=random`), que é como a IDE roda. O bloco estático do `AutoFolioApplication` grava o `.env` como System properties para a JVM inteira. Por isso, teste que resolve configuração sem subir o contexto não pode usar as fontes `systemProperties`/`systemEnvironment`, nem depender de variável do SO.
 7. **Cobertura:** o JaCoCo roda no `mvn test` (relatório em `target/site/jacoco/index.html`) e o `mvn verify` exige no mínimo 80% de linhas e de branches em cada `*Service`. Teste vazio para inflar o número é proibido.
+8. **Nome dos testes:** testes novos seguem `given<Contexto>_when<Ação>_then<Resultado>` (padrão do card AF-019). Os testes antigos, em `should*`, migram para esse padrão quando a classe for alterada; não se faz renomeação em massa (decisão do dono, backlog item 30).
 
 ### 7. Qualidade estática
 
@@ -109,10 +110,11 @@ As regras abaixo são **obrigatórias**. Revisões devem tratar qualquer violaç
    6. **QA funcional** contra os critérios do card e esta ADR;
    7. **commit pelo dono do repositório**.
 2. **Mudança de produção feita depois de uma aprovação** (inclusive correção de bug do QA) volta ao ciclo de revisão e ao QA. Exceção: correções de warnings, que o tech lead reavalia diretamente. Mudanças só em `src/test` ou sem efeito em runtime não voltam, mas são informadas.
-3. **Agentes nunca fazem commit, push, reset ou checkout de arquivos.** A cada task, o dono do repositório commita.
+3. **Agentes nunca fazem commit, push, reset, checkout de arquivos nem criam branches.** A cada task, o dono do repositório commita.
 4. **Antes do commit**, `git status` não pode ter arquivo da task fora do stage (use `git add -A` e confira). O commit precisa compilar e passar nos testes sozinho.
 5. **A mensagem de commit segue Conventional Commits** com o id do card: `feat(AF-XXX): ...`.
-6. **Várias tasks sem commit entre elas** (quando o dono do repositório autoriza): ao fim de cada task aprovada, grava-se um snapshot não destrutivo da árvore (`snap.sh <nome>`: índice temporário + `git write-tree`, sem tocar branch, índice ou working tree), e a revisão da task seguinte olha só o diff desde esse snapshot (`taskdiff.sh <snapshot>`). Ao final, o maestro entrega os comandos prontos para **um commit por task** (`git read-tree <tree-da-task>` + `git commit` em sequência e `git add -A` no último), depois de confirmar que o snapshot base é igual ao `HEAD`. Os scripts ficam em `~/.cache/egeon-autofolio/`.
+6. **Várias tasks sem commit entre elas** (quando o dono do repositório autoriza): ao fim de cada task aprovada, grava-se um snapshot não destrutivo da árvore (`snap.sh <nome>`: índice temporário + `git write-tree`, sem tocar branch, índice ou working tree), e a revisão da task seguinte olha só o diff desde esse snapshot (`taskdiff.sh <snapshot>`). Ao final, o maestro entrega os comandos prontos para **um commit por task** (`git read-tree <tree-da-task>` + `git commit` em sequência e `git add -A` no último), depois de confirmar que o snapshot base é igual ao `HEAD`. Nesse caso, as tasks encadeadas ficam numa só branch (`feature/AF-XXX-AF-YYY`, com um commit por task) e num só PR. Os scripts ficam em `~/.cache/egeon-autofolio/`.
+7. **Fluxo de branches:** cada task vive numa branch `feature/AF-XXX` criada a partir da `develop` e entra na `develop` por pull request; a `develop` vai para a `master` (produção) nas entregas. A branch de produção continua `master` (desvio da AF-001). O maestro entrega ao dono os comandos prontos (criar a branch, commitar, `git push -u` e abrir o PR), e o dono os executa (decisão do dono, backlog itens 23 e 24).
 
 ## Options Considered
 

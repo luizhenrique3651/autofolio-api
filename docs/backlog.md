@@ -54,7 +54,7 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 | 17 | Liberar `/actuator/health` para monitoramento externo | Média | AF-042 / AF-046 | Aberto |
 | 18 | Limitar o corpo das requisições no Nginx (`client_max_body_size` ~6 MB): o `server.tomcat.max-swallow-size` de 10 MB drena até 10 MB de requisição não autenticada | Média | AF-042 | Aberto |
 | 19 | `server.forward-headers-strategy` (framework ou native), para `Location` e URLs geradas usarem host e scheme públicos atrás do Nginx/TLS | Média | AF-042 | Aberto |
-| 20 | Retry com backoff no upload ao Cloudinary (Spring Retry). Dependência nova: aguarda aprovação do dono (ADR-001 §5.5) | Baixa | Sprint 3 (fotos) | Aberto |
+| 20 | Retry com backoff no upload ao Cloudinary (Spring Retry). Dependência nova: aguarda aprovação do dono (ADR-001 §5.5) | Baixa | Sprint 3 (fotos) | Decidido: aprovado pelo dono (ADR-001 §5.5) para entrar na AF-020, com `spring-retry` + `spring-aspects`; retry curto com backoff exponencial só em falha transitória (timeout, 5xx), nunca em 4xx |
 | 21 | Limpeza das fotos antigas de perfil no Cloudinary (o upload novo não apaga a anterior, conforme a AF-014) | Baixa | Sprint 3 (fotos) | Aberto |
 | 22 | Limitar uploads concorrentes por usuário | Baixa | Hardening | Aberto |
 
@@ -62,9 +62,9 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 
 | # | Item | Prioridade | Sprint / card sugerido | Status |
 |---|---|---|---|---|
-| 23 | Retomar o fluxo `feature/AF-XXX` → PR → `develop` (hoje as tasks são commitadas direto na `develop`) | Média | Próxima task | Aberto |
-| 24 | Branch de produção `master` x `main` do roadmap (AF-001): decidir renomear ou manter | Baixa | Antes da AF-043 (CI) | Aberto |
-| 30 | Padrão de nome `given_when_then` só no `VehicleServiceTest` (42 testes) x `should*` no resto (~200). Decisão do dono: adotar nos testes novos e migrar os antigos quando tocados, ou manter só nessa classe. Ao decidir, emendar ADR-001 §6 | Baixa | AF-019 / manutenção | Aberto |
+| 23 | Retomar o fluxo `feature/AF-XXX` → PR → `develop` (hoje as tasks são commitadas direto na `develop`) | Média | Próxima task | Decidido: volta o fluxo `feature/AF-XXX` → PR → `develop` (ADR-001 §8.7), a partir da AF-020 |
+| 24 | Branch de produção `master` x `main` do roadmap (AF-001): decidir renomear ou manter | Baixa | Antes da AF-043 (CI) | Decidido: mantém `master` (desvio da AF-001 já registrado na ADR-001) |
+| 30 | Padrão de nome `given_when_then` só no `VehicleServiceTest` (42 testes) x `should*` no resto (~200). Decisão do dono: adotar nos testes novos e migrar os antigos quando tocados, ou manter só nessa classe. Ao decidir, emendar ADR-001 §6 | Baixa | AF-019 / manutenção | Decidido: `given_when_then` em testes novos; os antigos migram quando a classe for alterada (ADR-001 §6.8) |
 
 ## Histórico (feito)
 
