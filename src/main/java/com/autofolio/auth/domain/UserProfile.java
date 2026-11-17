@@ -68,4 +68,18 @@ public class UserProfile {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
+
+    /**
+     * Visão imutável das especialidades: a lista gerenciada pelo Hibernate não escapa da entidade.
+     */
+    public List<String> getSpecialties() {
+        return List.copyOf(specialties);
+    }
+
+    /**
+     * Copia a lista recebida, para o chamador não manter referência ao estado da entidade.
+     */
+    public void setSpecialties(List<String> specialties) {
+        this.specialties = new ArrayList<>(specialties);
+    }
 }

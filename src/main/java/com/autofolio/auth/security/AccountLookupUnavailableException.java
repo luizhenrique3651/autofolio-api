@@ -1,5 +1,6 @@
 package com.autofolio.auth.security;
 
+import java.io.Serial;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 
 /**
@@ -14,6 +15,8 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
  * do ProblemDetail).
  */
 public class AccountLookupUnavailableException extends BadJwtException {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /**
      * Cria a exceção preservando a causa para o log.

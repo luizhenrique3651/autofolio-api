@@ -1,5 +1,7 @@
 package com.autofolio;
 
+import java.time.Duration;
+import org.awaitility.Awaitility;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -15,6 +17,10 @@ public abstract class AbstractPostgresIT {
 
     static {
         POSTGRES.start();
+        // Todo await() dos ITs herda este timeout explícito (o padrão de 10 s falhava com o host
+        // sob carga); passar ao ver a condição, então o teto alto não atrasa o caso normal
+        Awaitility.setDefaultTimeout(Duration.ofSeconds(30));
+        Awaitility.setDefaultPollInterval(Duration.ofMillis(50));
     }
 
     @DynamicPropertySource

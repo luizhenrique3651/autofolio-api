@@ -20,7 +20,10 @@
         <testcontainers.version>1.21.4</testcontainers.version>
         <!-- Tag excluída por padrão: testes que chamam serviço externo real (ADR-001 §6.3) -->
         <test.excludedGroups>external</test.excludedGroups>
-        <test.groups></test.groups>
+        <test.groups/>
+        <!-- Vazio por padrão: sem o prepare-agent do JaCoCo (-Djacoco.skip=true) o @{argLine} do
+             surefire não fica literal -->
+        <argLine/>
     </properties>
 
     <dependencies>
@@ -147,10 +150,34 @@
                     </excludes>
                 </configuration>
             </plugin>
+            <!-- ADR-001 §7.2: -Xlint:all com os warnings à vista; zero warnings é a regra -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <showWarnings>true</showWarnings>
+                    <!-- Lombok está no classpath: declarar o processamento evita o aviso de ativação implícita -->
+                    <proc>full</proc>
+                    <compilerArgs>
+                        <arg>-Xlint:all,-processing,-classfile</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <!-- *Test (padrão) e *IT na mesma execução e na mesma JVM: mvn test e mvn verify
+                         rodam tudo, sem failsafe (ADR-001 §6) -->
+                    <includes>
+                        <include>**/*Test.java</include>
+                        <include>**/*IT.java</include>
+                    </includes>
+                    <!-- @{argLine} preserva o agente do JaCoCo (prepare-agent); o byte-buddy-agent (já
+                         transitivo do Mockito; o mockito-core 5.11 não tem Premain) carrega o
+                         agente na subida da JVM e evita o aviso de auto-attach do inline mock
+                         maker (JDK 21+) -->
+                    <argLine>@{argLine} -javaagent:${settings.localRepository}/net/bytebuddy/byte-buddy-agent/${byte-buddy.version}/byte-buddy-agent-${byte-buddy.version}.jar</argLine>
                     <excludedGroups>${test.excludedGroups}</excludedGroups>
                     <groups>${test.groups}</groups>
                 </configuration>
@@ -245,7 +272,7 @@
         <profile>
             <id>external-tests</id>
             <properties>
-                <test.excludedGroups></test.excludedGroups>
+                <test.excludedGroups/>
                 <test.groups>external</test.groups>
             </properties>
         </profile>

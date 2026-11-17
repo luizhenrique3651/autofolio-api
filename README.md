@@ -266,16 +266,19 @@ O Hibernate roda com `ddl-auto: validate`: quem altera o schema é sempre o Flyw
 # Comando oficial (DoD): unitários + integração na mesma JVM, em ordem aleatória (precisa do Docker)
 mvn test -Dtest='*Test,*IT' -Dsurefire.runOrder=random
 
-mvn test                    # só testes unitários e de controller (o padrão do surefire não roda os *IT)
+mvn test                    # *Test e *IT (o surefire roda os dois; precisa do Docker)
+mvn test -Dtest='*Test'     # só unitários e de controller (sem Docker)
 mvn test -Dtest='*IT'       # só testes de integração (PostgreSQL real via Testcontainers)
 mvn test -Pexternal-tests   # sob demanda: só os testes @Tag("external") (rede e credenciais reais)
-mvn verify                  # unitários + relatório JaCoCo + check de cobertura (>= 80%)
+mvn verify                  # *Test + *IT + relatório JaCoCo + check de cobertura (>= 80%)
 ```
 
 - **Integração** usa Testcontainers com um PostgreSQL singleton compartilhado (`AbstractPostgresIT`). Precisa do Docker rodando e não toca no banco local.
 - **`ApplicationContextIT`** sobe o contexto completo sem profile e sem mocks, para garantir que todos os beans são criados.
 - Os testes nunca enviam e-mail de verdade.
-- O padrão do surefire não roda as classes `*IT` no `mvn test`; use o comando oficial acima (ou `-Dtest='*IT'`).
+- O surefire inclui `**/*Test.java` e `**/*IT.java` (não há failsafe): `mvn test` e `mvn verify` rodam unitários e integração na mesma JVM. O `-Dtest=...` do comando oficial só acrescenta a ordem aleatória.
+- A subida valida `JWT_SECRET` (mínimo 32 bytes) e `CLOUDINARY_*` (`JwtProperties`, `CloudinaryProperties`): valor ausente ou inválido impede a aplicação de iniciar.
+- O compilador roda com `-Xlint:all` e mostra os warnings; hoje restam só 5 de JSR-305 ausente (aceitos, backlog H18).
 - `CloudinaryIntegrationTest` faz upload real e é `@Tag("external")`: o surefire exclui a tag por padrão (`test.excludedGroups`), então nenhum dos comandos acima o roda. Execute-o só com `mvn test -Pexternal-tests`. Tem timeout (60 s) e é ignorado se `CLOUDINARY_*` não estiverem no ambiente ou no `.env`. **Atenção na IDE:** o IntelliJ não aplica o filtro de tag do surefire ao rodar "All Tests", então quem tem `CLOUDINARY_*` no `.env` faz upload real. Para evitar, rode a suíte pelo Maven ou exclua a tag `external` na configuração de execução (Run Configuration → Tags: `!external`).
 
 **Cobertura (JaCoCo):** o `mvn test` gera o relatório em `target/site/jacoco/index.html`, e o `mvn verify` falha se algum `*Service` (pacotes de domínio) ficar abaixo de **80% de linhas ou de branches**. O `CloudinaryIntegrationTest` (`@Tag("external")`) não entra na medição.

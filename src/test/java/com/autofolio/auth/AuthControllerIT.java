@@ -630,7 +630,7 @@ class AuthControllerIT extends AbstractPostgresIT {
 
         assertThat(result.getResponse().getStatus()).isEqualTo(202);
         assertThat(result.getResponse().getContentAsString()).isEmpty();
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+        await().untilAsserted(() ->
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_tokens",
                 Integer.class)).isEqualTo(1));
         var row = jdbc.queryForMap("SELECT token_hash, used, expires_at "

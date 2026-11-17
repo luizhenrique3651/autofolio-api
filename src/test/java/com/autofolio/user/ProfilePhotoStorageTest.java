@@ -44,7 +44,8 @@ class ProfilePhotoStorageTest {
     void setUp() {
         when(cloudinary.uploader()).thenReturn(uploader);
         storage = new ProfilePhotoStorage(cloudinary,
-                new CloudinaryProperties(Duration.ofMillis(111), Duration.ofMillis(222)));
+                new CloudinaryProperties("c", "k", "s", Duration.ofMillis(111),
+                        Duration.ofMillis(222)));
     }
 
     @Test

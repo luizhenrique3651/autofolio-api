@@ -1,5 +1,6 @@
 package com.autofolio.shared.exception;
 
+import java.io.Serial;
 import java.util.List;
 
 /**
@@ -8,6 +9,8 @@ import java.util.List;
  * no mesmo formato das violações de corpo.
  */
 public class RequestValidationException extends RuntimeException {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private final transient List<FieldValidationError> errors;
 

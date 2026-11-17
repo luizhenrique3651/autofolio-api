@@ -19,9 +19,13 @@ import org.springframework.web.util.HtmlUtils;
  * Monta e envia o e-mail HTML de redefinição de senha.
  * O template usa atributos HTML antigos (width, cellpadding, cellspacing, align) de propósito:
  * clientes de e-mail como o Outlook ignoram o CSS equivalente.
+ *
+ * <p>A classe é {@code final} de propósito (SpotBugs CT_CONSTRUCTOR_THROW: o construtor lê o
+ * template e pode lançar). Por isso não pode ter {@code @Async} nem {@code @Transactional}, que
+ * exigem proxy; o chamador é quem move o envio para fora da requisição.
  */
 @Component
-public class PasswordResetMailer {
+public final class PasswordResetMailer {
 
     // Só fallback para MAIL_FROM em branco (o default de propriedade ausente é
     // o do application.yml)

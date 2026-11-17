@@ -5,7 +5,7 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -20,22 +20,21 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
  * Beans de codificação/validação de JWT (HS256) com chave simétrica vinda de JWT_SECRET.
  */
 @Configuration
+@EnableConfigurationProperties(JwtProperties.class)
 public class JwtConfig {
 
-    private static final int MIN_SECRET_BYTES = 32;
-
-    private final SecretKey secretKey;
+    private final JwtProperties properties;
 
     /**
-     * Valida o tamanho mínimo do segredo JWT e cria a chave HS256.
+     * O tamanho mínimo do segredo é validado na subida pelo {@link JwtProperties}.
      */
-    public JwtConfig(@Value("${jwt.secret}") String secret) {
-        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length < MIN_SECRET_BYTES) {
-            throw new IllegalStateException("JWT_SECRET deve ter no mínimo "
-                    + MIN_SECRET_BYTES + " bytes.");
-        }
-        this.secretKey = new SecretKeySpec(bytes, "HmacSHA256");
+    public JwtConfig(JwtProperties properties) {
+        this.properties = properties;
+    }
+
+    private SecretKey secretKey() {
+        return new SecretKeySpec(properties.secret().getBytes(StandardCharsets.UTF_8),
+                "HmacSHA256");
     }
 
     /**
@@ -43,7 +42,7 @@ public class JwtConfig {
      */
     @Bean
     public JwtEncoder jwtEncoder() {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(secretKey));
+        return new NimbusJwtEncoder(new ImmutableSecret<>(secretKey()));
     }
 
     /**
@@ -51,7 +50,7 @@ public class JwtConfig {
      */
     @Bean
     public JwtDecoder jwtDecoder(ActiveAccountValidator activeAccountValidator) {
-        var decoder = NimbusJwtDecoder.withSecretKey(secretKey)
+        var decoder = NimbusJwtDecoder.withSecretKey(secretKey())
                 .macAlgorithm(MacAlgorithm.HS256).build();
         // Além de assinatura e expiração, o token só vale para conta ativa (ADR-001, Action
         // Items nº 15)

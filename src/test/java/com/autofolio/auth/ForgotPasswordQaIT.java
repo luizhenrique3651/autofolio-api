@@ -6,7 +6,6 @@ import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,6 +13,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.autofolio.AbstractPostgresIT;
 import com.autofolio.shared.security.TokenHasher;
 import jakarta.mail.internet.MimeMessage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,20 +109,32 @@ class ForgotPasswordQaIT extends AbstractPostgresIT {
     }
 
     @Test
-    @DisplayName("Resposta não espera o envio (SMTP lento 3s)")
-    void doesNotWaitForSmtp() throws Exception {
+    @DisplayName("given SMTP bloqueado when forgot-password then responde 202 sem esperar o envio")
+    void givenBlockedSmtp_whenForgotPassword_thenRespondsWithoutWaitingForSend()
+            throws Exception {
         insertUser("U", "a@t.com", true);
+        var release = new CountDownLatch(1);
+        var sendFinished = new AtomicBoolean(false);
         doAnswer(i -> {
-            Thread.sleep(3000);
+            // Bloqueado até o teste liberar: sem limite de relógio na asserção, só ordem de eventos
+            if (!release.await(30, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("latch não liberado");
+            }
+            sendFinished.set(true);
             return null;
         }).when(sender).send(any(MimeMessage.class));
-        call("{\"email\":\"warm@t.com\"}");
-        long t = System.nanoTime();
-        var r = call("{\"email\":\"a@t.com\"}");
-        long ms = (System.nanoTime() - t) / 1_000_000;
-        assertThat(r.getResponse().getStatus()).isEqualTo(202);
-        assertThat(ms).as("ms").isLessThan(1000);
-        verify(sender, timeout(5000)).send(any(MimeMessage.class));
+
+        try {
+            var r = call("{\"email\":\"a@t.com\"}");
+
+            // A resposta voltou com o envio ainda preso: a requisição não espera o SMTP
+            assertThat(r.getResponse().getStatus()).isEqualTo(202);
+            assertThat(sendFinished).isFalse();
+        } finally {
+            release.countDown();
+        }
+        await().untilTrue(sendFinished);
+        verify(sender).send(any(MimeMessage.class));
     }
 
     @Test
