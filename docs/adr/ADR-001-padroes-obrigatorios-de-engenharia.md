@@ -68,6 +68,7 @@ As regras abaixo são **obrigatórias**. Revisões devem tratar qualquer violaç
 
 1. **I/O lento** (SMTP, chamadas externas) roda fora da requisição (`@Async` num pool limitado de threads de plataforma: core 2, max 4, fila de 100, tarefa descartada com WARN ao saturar; `AsyncConfig`), **sem transação nem conexão de banco aberta** durante a chamada.
    O executor padrão do Spring Boot com virtual threads é ilimitado (uma thread por tarefa, sem fila nem rejeição), então uma rajada de pedidos esgotaria SMTP e conexões; o pool limitado dá teto, fila e descarte com log. O descarte (e não rodar na thread da requisição) preserva o tempo de resposta uniforme do forgot-password (§3, sem enumeração).
+   **Exceção consciente:** o upload de mídia ao Cloudinary (foto de perfil e de veículo) é síncrono, porque o cliente precisa da URL na resposta; fica sem transação nem conexão de banco aberta e com timeout explícito (§4.2). A decisão e o tratamento de órfãos estão na ADR de mídia, a ser escrita na AF-020.
 2. **Todo cliente de rede tem timeout explícito.** SMTP: 5 segundos para conexão, leitura e escrita.
 3. **`spring.jpa.open-in-view: false`.** Operações de CPU caras, como BCrypt, não seguram conexão do pool.
 4. **Health check não depende de recurso não crítico.** `management.health.mail.enabled: false`.
@@ -188,3 +189,8 @@ Pontos em que a implementação diverge do texto do card, por decisão registrad
 | AF-018/019 | 403 para veículo de outro usuário | 404, igual a inexistente | Não revelar a existência do recurso; ver [ADR-003](ADR-003-404-para-recurso-de-outro-usuario.md) |
 | AF-019 | Mocks via `@Mock` / `@InjectMocks` | `@Mock` nos repositórios e o serviço montado por `serviceAt(Clock)` | Os testes de virada de ano precisam de outro `Clock`, o que o `@InjectMocks` não permite |
 | AF-018 | O card não restringe o PUT por status | `PUT /vehicles/{id}` responde 409 em veículo `SOLD` | A venda fecha o histórico: editar preço/km corromperia lucro e portfólio |
+| AF-020 | Até 20 fotos de 10 MB numa requisição | Lotes de até 5 fotos por request; o frontend envia em sequência (até 20 por veículo) | Limite de memória e de corpo (Tomcat/Nginx); falha parcial contida |
+| AF-021 | `DELETE` da foto não remove do Cloudinary (limpeza futura) | Remove a mídia por outbox (`media_cleanup`) e job de reconciliação | A mídia órfã acumularia no Cloudinary; a remoção fica fora da transação (ADR de mídia, AF-020) |
+| AF-022 | `category=VENDA` | `SALE` | O enum do banco já usa `SALE`; renomear é migration sem ganho |
+| AF-023 a AF-027, AF-039, AF-040 | 403 para recurso de outro usuário | 404, igual a inexistente | Mesma decisão da [ADR-003](ADR-003-404-para-recurso-de-outro-usuario.md) |
+| AF-044 | Deploy em push para `main` | Push para `master` | Mesmo desvio da AF-001 |

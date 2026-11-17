@@ -79,7 +79,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev            # API local (Postg
 
 | Item | Local |
 |---|---|
-| Roadmap e cards (AF-XXX), DoD | `doc/AutoFolio_Roadmap_Sprints.docx` (fora do git: `doc/` está no `.gitignore`). Versão em texto para agentes: `~/.cache/egeon-autofolio/roadmap.txt` (`textutil -convert txt -stdout doc/AutoFolio_Roadmap_Sprints.docx`). |
+| Roadmap e cards (AF-XXX), DoD | Cards AF-020 em diante: `doc/AutoFolio_Roadmap_Revisado.md` (critérios revisados com ADRs e backlog; fonte para esses cards). Original, até a AF-019 e para o DoD: `doc/AutoFolio_Roadmap_Sprints.docx`. Ambos fora do git: `doc/` está no `.gitignore`. Versão em texto para agentes: `~/.cache/egeon-autofolio/roadmap.txt` (`textutil -convert txt -stdout doc/AutoFolio_Roadmap_Sprints.docx`). |
 | Regras e decisões | `docs/adr/` |
 | Pendências priorizadas | `docs/backlog.md` |
 | Visão, endpoints, contrato de erro, execução | `README.md` |

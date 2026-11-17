@@ -44,4 +44,4 @@ A Opção A só traz ao cliente uma distinção que ele não usa: um vendedor nu
 - **Fica mais fácil:** o repositório expõe só consultas já escopadas por dono; esquecer a checagem de dono passa a ser difícil.
 - **Fica mais difícil:** diagnosticar, pelo cliente, "o id está errado" versus "o id é de outro usuário". Use `requestId` e o log (que registra `userId` e o id pedido).
 - **Revisitar** se surgir papel administrativo ou compartilhamento de recursos entre usuários (aí o 403 volta a fazer sentido).
-- Os cards AF-018/019 devem ser implementados com 404; o maestro e os revisores não devem tratá-lo como violação do critério de aceite.
+- Os cards AF-018 a AF-027, AF-039 e AF-040 devem ser implementados com 404; o maestro e os revisores não devem tratá-lo como violação do critério de aceite.

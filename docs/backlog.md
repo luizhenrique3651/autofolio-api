@@ -7,54 +7,64 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 
 ## Pendências abertas
 
-### Segurança
-
-| # | Item | Prioridade | Sprint / card sugerido | Status |
-|---|---|---|---|---|
-| 3 | Rate limit no forgot-password (os limites do executor `@Async` foram feitos, H23) | Média | AF-043 / hardening, antes do go-live | Aberto |
-| 4 | Rate limit nos endpoints que confirmam senha (`DELETE /users/me`, `PATCH /users/me/password`), junto com o do login | Média | Hardening, antes do go-live | Aberto |
-| 8 | Endpoint de reativação de conta e anonimização LGPD | Média | Sprint 4 (clientes/LGPD) | Aberto |
-
 ### Build e qualidade
 
 | # | Item | Prioridade | Sprint / card sugerido | Status |
 |---|---|---|---|---|
-| 9c | `maven-enforcer-plugin` com Java `[21,22)` (o Maven do Homebrew roda em Java 26 e quebra o Byte Buddy). Plugin novo: depende de aprovação do dono (ADR-001 §5.5). Hoje o README e o AGENTS.md só orientam a forçar o JDK 21 | Média | Antes da AF-044 (CI) | Aberto: decisão do dono (D2) |
-| 9e | `-javaagent` do `byte-buddy-agent` via `${settings.localRepository}` no surefire: validar na AF-044 (CI) com cache limpo e repositório Maven relocado. Alternativa (`maven-dependency-plugin:properties`) é plugin novo e precisa de decisão do dono (ADR-001 §5.5) | Baixa | AF-044 (CI) | Aberto |
 | 9f | Migrar `FrontendProperties` e `BusinessProperties` para `@Validated` (Bean Validation), unificando o padrão com `JwtProperties` e `CloudinaryProperties` | Baixa | Limpeza de configuração | Aberto |
 
 ### Arquitetura e módulos
 
 | # | Item | Prioridade | Sprint / card sugerido | Status |
 |---|---|---|---|---|
-| 13 | Storage genérico em `shared/media` (hoje `ProfilePhotoStorage` é específico do perfil) e limites multipart por endpoint | Média | AF-020 (fotos de veículo) | Aberto |
-| 14 | `vehicle_photos` sem `public_id` do Cloudinary e sem `UNIQUE(vehicle_id, position)`; migration necessária para apagar a mídia e garantir a ordem | Alta | AF-020 | Aberto |
-| 15 | `cashflow_category`: o enum do banco usa `SALE`, o card da AF-022 pede `VENDA`; alinhar antes de implementar | Média | AF-022 | Aberto |
-| 25 | AF-022 (cashflow x veículo): o cashflow não deve vincular lançamento a veículo removido (soft delete) e exibe o vínculo como removido; o `vehicle` passa a ler despesas via serviço/projeção do cashflow (hoje `VehicleService`/`VehicleDetailDto` usam repositório e entidade do cashflow); remover `@Immutable` de `CashFlowEntry` (e de `VehiclePhoto` na AF-020); teto/paginação das despesas no detalhe do veículo | Média | AF-022 / AF-020 | Aberto |
-| 26 | AF-020: fotos de veículo soft-deleted (AF-018) permanecem no Cloudinary; definir a limpeza da mídia | Média | AF-020 | Aberto |
-| 27 | Extrair a validação de `page`/`size`/`sort` do `VehicleService` para um helper em `shared/web` antes da próxima listagem paginada | Baixa | Próxima listagem paginada | Aberto |
-| 31 | Fluxo de PR (ADR-001 §8.7) suspenso enquanto o `gh` não estiver autenticado: por decisão do dono (2026-11-16), os lotes são commitados direto na `develop` local, com a identidade dele, sem PR e sem push. Retomar branch + PR quando o `gh auth login` for feito (e liberar commit/push dos agentes em `.claude/settings.local.json`) | Média | Assim que o dono autenticar o `gh` | Aberto |
 | 32 | `deleteExpiredBatch` (refresh e reset): ordenar o lote por `expires_at` em vez de `id` (com `skip locked` a ordem por id não serve mais contra deadlock, e `expires_at` usa o índice da V8). Adiado: volume atual desprezível e mexer agora reabriria o ciclo (rev-perf/techlead, lote L2) | Baixa | Hardening | Aberto |
-| 33 | Forgot-password concorrente: o `SqlExceptionHelper` do Hibernate loga WARN+ERROR de `duplicate key ... uq_password_reset_tokens_pending_user` antes do INFO tratado do `PasswordResetService` (aceito pela ADR-001 §1.8, sem PII). Ao configurar alertas, filtrar esse ERROR esperado ou evitar a violação (ex.: `INSERT ... ON CONFLICT DO NOTHING`). Obs. do QA: N pedidos simultâneos podem gerar vários e-mails, e só o último link vale | Baixa | AF-046 (monitoramento) | Aberto |
 | 34 | Hard delete de usuário (se vier a existir): a FK `fk_vehicle_user` não tem índice total em `vehicles(user_id)` (o da V7 é parcial) e a checagem varre a tabela. Criar `vehicles(user_id)` total ou aceitar o seq scan | Baixa | Quando houver exclusão de conta | Aberto |
 | 35 | Ciclo de pacotes `auth` ↔ `user` (criado pelo #12, H28): `auth` → `user` (entidades e repositórios) e `user` → `auth` (`UserService` usa `SessionRevoker` e `TokenService`: revogação e emissão de token na troca de senha/exclusão). Funciona e nenhuma ADR proíbe. Saída: orquestrar troca de senha/exclusão a partir de `auth`, ou uma porta em `user` implementada por `auth` (cobrindo também a emissão de token, não só a revogação) | Baixa | Hardening | Aberto |
-| 16 | Sprint 3: o portfólio público deve filtrar `active=true` | Média | Sprint 3 | Aberto |
-
-### Infra e deploy
-
-| # | Item | Prioridade | Sprint / card sugerido | Status |
-|---|---|---|---|---|
-| 17 | Liberar `/actuator/health` para monitoramento externo | Média | AF-042 / AF-046 | Aberto |
-| 18 | Limitar o corpo das requisições no Nginx (`client_max_body_size` ~6 MB): o `server.tomcat.max-swallow-size` de 10 MB drena até 10 MB de requisição não autenticada | Média | AF-042 | Aberto |
-| 19 | `server.forward-headers-strategy` (framework ou native), para `Location` e URLs geradas usarem host e scheme públicos atrás do Nginx/TLS | Média | AF-042 | Aberto |
-| 20 | Retry com backoff no upload ao Cloudinary (Spring Retry) | Baixa | Sprint 3 (fotos) | Decidido: aprovado (ADR-001 §5.5), entra na AF-020, com `spring-retry` + `spring-aspects`; retry curto com backoff exponencial só em falha transitória (timeout, 5xx), nunca em 4xx |
-| 21 | Limpeza das fotos antigas de perfil no Cloudinary (o upload novo não apaga a anterior, conforme a AF-014) | Baixa | Sprint 3 (fotos) | Aberto |
-| 22 | Limitar uploads concorrentes por usuário | Baixa | Hardening | Aberto |
 
 ### Processo
 
 | # | Item | Prioridade | Sprint / card sugerido | Status |
 |---|---|---|---|---|
+| 31 | Fluxo de PR (ADR-001 §8.7) suspenso enquanto o `gh` não estiver autenticado: por decisão do dono (2026-11-16), os lotes são commitados direto na `develop` local, com a identidade dele, sem PR e sem push. Retomar branch + PR quando o `gh auth login` for feito (e liberar commit/push dos agentes em `.claude/settings.local.json`) | Média | Assim que o dono autenticar o `gh` | Aberto |
+
+## Absorvidos em cards (pendentes)
+
+Itens que saíram da lista aberta porque um card do roadmap revisado os cumpre. Vão ao Histórico só na entrega do card; até lá continuam pendentes.
+
+| Item | Card | Observação |
+|---|---|---|
+| #3, #4: rate limit (forgot-password, `DELETE /users/me`, `PATCH /users/me/password`, login) | Absorvido na AF-043 (`limit_req` do Nginx), verificado na AF-040; o contato da AF-032 usa o mesmo mecanismo; mecanismo pendente de D1 | pendente |
+| #13: storage genérico em `shared/media` e limite multipart por endpoint | Absorvido na AF-020 | pendente |
+| #14: `public_id` e `UNIQUE(vehicle_id, position)` em `vehicle_photos` | Absorvido na AF-020 (migration nova) | pendente |
+| #15: `SALE` x `VENDA` no cashflow | Absorvido na AF-022: mantém `SALE`; desvio registrado na ADR-001 | pendente |
+| #16: portfólio público só com `active=true` | Absorvido na AF-030/031 | pendente |
+| #17: `/actuator/health` público | Absorvido na AF-042 (consumido pela AF-046) | pendente |
+| #18: `client_max_body_size` no Nginx | Absorvido na AF-043 | pendente |
+| #19: `server.forward-headers-strategy` | Absorvido na AF-043 | pendente |
+| #20: Spring Retry no upload ao Cloudinary (só timeout/5xx) | Absorvido na AF-020 (aprovação da ADR-001 §5.5 mantida) | pendente |
+| #21: limpeza da foto antiga de perfil | Absorvido na AF-021 | pendente |
+| #22: limite de uploads concorrentes por usuário | Absorvido na AF-020 | pendente |
+| #25: `@Immutable` em `VehiclePhoto`/`CashFlowEntry`, vínculo a veículo removido, despesas do detalhe via serviço do cashflow com teto | Absorvido na AF-020 (`VehiclePhoto`), AF-022 (`CashFlowEntry`, vínculo) e AF-026 (despesas via serviço) | pendente |
+| #26: mídia de veículo soft-deleted | Absorvido na AF-020/021 | pendente |
+| #27: helper de paginação em `shared/web` | Absorvido na AF-024 | pendente |
+| 9e: `-javaagent` do `byte-buddy-agent` com cache limpo | Absorvido na AF-044 (CI) | pendente |
+| #8: reativação e anonimização LGPD do vendedor | Virou a decisão D3 (card novo na Sprint 4) | pendente |
+| 9c: `maven-enforcer-plugin` | Virou a decisão D2 | pendente |
+| #33: forgot-password concorrente loga ERROR esperado de `uq_password_reset_tokens_pending_user` (alertas: filtrar o ERROR ou evitar a violação; vários e-mails em pedidos simultâneos) | AF-046 | pendente: fica aberto na AF-046 |
+
+## Decisões do dono
+
+Cada item tem opções e recomendação; a decisão do dono vira ADR ou emenda de ADR e o item sai daqui. Contexto: revisão do roadmap (`doc/AutoFolio_Roadmap_Revisado.md`).
+
+| # | Decisão | Opções | Recomendação | Afeta |
+|---|---|---|---|---|
+| D1 | Onde implementar o rate limit (login, forgot-password, `DELETE /users/me`, `PATCH /users/me/password`, contato do portfólio; ex-#3 e #4) | (a) Nginx `limit_req`; (b) Bucket4j na aplicação (dependência nova, ADR-001 §5.5) | **(a) Nginx**: sem dependência nova, barra antes do Tomcat, uma só configuração; limite por IP da conexão no Nginx (a borda), sem depender de `X-Forwarded-*`. Bucket4j só se um dia for preciso limitar por usuário | AF-032, AF-040, AF-043 |
+| D2 | `maven-enforcer-plugin` com Java `[21,22)` (ex-9c; o Maven do Homebrew roda em Java 26 e quebra o Byte Buddy). Plugin novo, ADR-001 §5.5 | (a) aprovar; (b) manter só a orientação no README/AGENTS.md | **(a) aprovar**, antes da AF-044 (CI): falha rápida e mensagem clara em vez de erro obscuro do Mockito | AF-044 |
+| D3 | Reativação e anonimização LGPD da conta do vendedor (ex-#8) | (a) só desativação reativável; (b) desativação reativável por 30 dias e anonimização por job agendado; (c) anonimização imediata | **(b)**, como card novo na Sprint 4: `DELETE /users/me` já desativa; reativação por login/endpoint dentro de 30 dias; após o prazo, job no molde do `ExpiredTokenCleaner` anonimiza (preserva vendas e clientes do vendedor sem dado pessoal) | card novo (Sprint 4), AF-030/031 (conta inativa → 404) |
+| D4 | Thymeleaf nos templates de e-mail (AF-033). Dependência nova, ADR-001 §5.5 | (a) aprovar `spring-boot-starter-thymeleaf`; (b) templates em `String`/text block no código | **(a) aprovar**: é o previsto no card, escapa HTML por padrão e separa texto de código | AF-033 |
+| D5 | Branches antigas `feature/AF-009`..`013` e `feature/login` | (a) apagar após confirmar que estão na `develop`; (b) manter | **(a)**, local e remoto, depois de `git branch --merged develop` confirmar cada uma | housekeeping |
+| D6 | Versionar o roadmap revisado em `docs/` (hoje em `doc/`, gitignorado) | (a) versionar; (b) manter fora do git | **(a)** se o dono não considerar o conteúdo sensível: os cards são fonte para os agentes e hoje só existem na máquina dele. Se (b), manter o cache em texto atualizado | AGENTS.md §5, README |
+| D7 | Biblioteca de exportação CSV/PDF (AF-037). Dependência nova, ADR-001 §5.5 | (a) CSV manual (sem lib) + OpenPDF (LGPL/MPL, fork do iText 4); (b) OpenCSV + OpenPDF; (c) iText 7+ (AGPL, exige licença comercial para uso fechado) | **(a)**: CSV com BOM e escape é trivial de escrever e testar, só o PDF precisa de lib; OpenPDF tem licença compatível com produto fechado. Evitar iText 7+ pela AGPL | AF-037, AF-038 |
 
 ## Histórico (feito)
 
