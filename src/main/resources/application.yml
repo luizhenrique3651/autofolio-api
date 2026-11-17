@@ -113,6 +113,9 @@ app:
   # Limpeza agendada de tokens expirados (ExpiredTokenCleaner): todo dia às 03:00 no fuso do negócio
   token-cleanup:
     cron: "0 0 3 * * *"
+  # Espera máxima por lock de linha (SELECT ... FOR UPDATE, ex.: PUT de veículo); passado dela, 409
+  lock:
+    timeout: 3s
 
 # Pattern de log com o requestId (MDC) para rastrear a requisição, inclusive nas tarefas @Async
 logging:

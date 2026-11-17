@@ -1,5 +1,6 @@
 package com.autofolio.vehicle.dto;
 
+import com.autofolio.shared.web.ResponseFormat;
 import com.autofolio.vehicle.domain.FuelType;
 import com.autofolio.vehicle.domain.TransmissionType;
 import com.autofolio.vehicle.domain.Vehicle;
@@ -37,7 +38,9 @@ public record VehicleResponse(
         return new VehicleResponse(vehicle.getId(), vehicle.getStatus(), vehicle.getBrand(),
                 vehicle.getModel(), vehicle.getYearFab(), vehicle.getYearMod(), vehicle.getKm(),
                 vehicle.getColor(), vehicle.getEngine(), vehicle.getTransmission(),
-                vehicle.getFuel(), vehicle.getCondition(), vehicle.getAskingPrice(),
-                vehicle.getDescription(), vehicle.getCreatedAt(), vehicle.getUpdatedAt());
+                vehicle.getFuel(), vehicle.getCondition(),
+                ResponseFormat.money(vehicle.getAskingPrice()), vehicle.getDescription(),
+                ResponseFormat.utc(vehicle.getCreatedAt()),
+                ResponseFormat.utc(vehicle.getUpdatedAt()));
     }
 }

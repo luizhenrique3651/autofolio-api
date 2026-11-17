@@ -1,6 +1,7 @@
 package com.autofolio.user.dto;
 
 import com.autofolio.auth.domain.User;
+import com.autofolio.shared.web.ResponseFormat;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -21,6 +22,6 @@ public record UserMeResponse(
      */
     public static UserMeResponse of(User user, ProfileResponse profile) {
         return new UserMeResponse(user.getId(), user.getName(), user.getEmail(), user.getSlug(),
-                user.getCreatedAt(), profile);
+                ResponseFormat.utc(user.getCreatedAt()), profile);
     }
 }

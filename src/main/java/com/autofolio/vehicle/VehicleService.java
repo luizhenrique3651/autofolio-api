@@ -7,6 +7,7 @@ import com.autofolio.shared.exception.DataConflictException;
 import com.autofolio.shared.exception.EntityNotFoundException;
 import com.autofolio.shared.exception.FieldValidationError;
 import com.autofolio.shared.exception.RequestValidationException;
+import com.autofolio.shared.persistence.LockTimeout;
 import com.autofolio.shared.web.PageResponse;
 import com.autofolio.vehicle.domain.Vehicle;
 import com.autofolio.vehicle.domain.VehicleStatus;
@@ -63,6 +64,7 @@ public class VehicleService {
     private final CashFlowEntryRepository cashFlowRepository;
     private final Clock clock;
     private final BusinessProperties business;
+    private final LockTimeout lockTimeout;
 
     /**
      * Cadastra o veículo do usuário, sempre como DRAFT (o vendedor publica depois), depois de
@@ -149,6 +151,7 @@ public class VehicleService {
     @Transactional
     public VehicleResponse update(UUID userId, UUID vehicleId, CreateVehicleRequest request) {
         validateYears(userId, vehicleId, request);
+        lockTimeout.apply();
         var vehicle = vehicleRepository.findActiveForUpdate(vehicleId, userId)
                 .orElseThrow(() -> notFound(userId, vehicleId, "Edição"));
         if (vehicle.getStatus() == VehicleStatus.SOLD) {

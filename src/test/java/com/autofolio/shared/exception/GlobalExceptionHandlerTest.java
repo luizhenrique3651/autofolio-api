@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotWritableException;
@@ -85,6 +86,12 @@ class GlobalExceptionHandlerTest {
             throw new DataIntegrityViolationException("SQL secreto: Key (email)=(a@b.com)",
                     new org.hibernate.exception.ConstraintViolationException("x",
                             new SQLException("y"), "uk_user_profiles_user_id"));
+        }
+
+        @GetMapping("/probe/lock")
+        void lock() {
+            throw new CannotAcquireLockException("SQL secreto: lock em a@b.com",
+                    new SQLException("canceling statement due to lock timeout", "55P03"));
         }
 
         @GetMapping("/probe/constraint")
@@ -327,6 +334,27 @@ class GlobalExceptionHandlerTest {
                 .contains("constraint=uk_user_profiles_user_id")
                 .contains("GlobalExceptionHandlerTest$ProbeController.integrity:")
                 .doesNotContain("SQL secreto").doesNotContain("a@b.com");
+    }
+
+    @Test
+    @DisplayName("Lock timeout (CannotAcquireLockException): 409 genérico; WARN só com tipos e "
+            + "frame, sem a mensagem do driver")
+    void givenLockTimeout_whenHandled_thenConflictWithoutDriverMessage(CapturedOutput output)
+            throws Exception {
+        var body = mockMvc.perform(get("/probe/lock?token=segredo"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("https://autofolio.com/errors/conflict"))
+                .andExpect(jsonPath("$.detail").value("O recurso está sendo alterado por outra "
+                        + "operação. Tente novamente."))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain("SQL").doesNotContain("a@b.com");
+        var warn = output.getOut().lines().filter(l -> l.contains("WARN"))
+                .collect(Collectors.joining("\n"));
+        assertThat(warn).contains("CannotAcquireLockException (causa raiz: SQLException)")
+                .contains("path=/probe/lock,")
+                .contains("GlobalExceptionHandlerTest$ProbeController.lock:")
+                .doesNotContain("SQL secreto").doesNotContain("a@b.com").doesNotContain("segredo");
     }
 
     @Test

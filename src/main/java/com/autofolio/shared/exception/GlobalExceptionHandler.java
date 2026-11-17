@@ -1,6 +1,9 @@
 package com.autofolio.shared.exception;
 
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PessimisticLockException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
@@ -12,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -70,6 +74,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.debug("Stacktrace da violação de integridade", ex);
         return ProblemDetails.conflict("Conflito com o estado atual dos dados. "
                 + "Atualize e tente novamente.");
+    }
+
+    /**
+     * Converte a espera por lock de linha que estourou o {@code lock_timeout} (ou deadlock) em
+     * 409: outra operação segura o mesmo recurso, e tentar de novo resolve. Serve a todo
+     * {@code SELECT ... FOR UPDATE} (PUT de veículo, venda).
+     */
+    @ExceptionHandler({PessimisticLockingFailureException.class, PessimisticLockException.class,
+        LockTimeoutException.class})
+    public ProblemDetail handleLockTimeout(Exception ex, HttpServletRequest request) {
+        // Sem a mensagem do driver (traz SQL): só tipos e o ponto do código (ADR-001 §1.6/§1.7)
+        // O path (sem query, que pode ter dado do usuário) identifica o recurso travado
+        log.warn("Recurso travado por outra operação: {} (path={}, origem={})",
+                ExceptionSummary.describe(ex), request.getRequestURI(),
+                ExceptionSummary.originFrame(ex));
+        log.debug("Stacktrace da espera por lock", ex);
+        return ProblemDetails.conflict("O recurso está sendo alterado por outra operação. "
+                + "Tente novamente.");
     }
 
     /**

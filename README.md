@@ -126,11 +126,13 @@ As rotas privadas exigem `Authorization: Bearer <accessToken>`.
 | `POST` | `/api/v1/vehicles` | Cadastra veículo do usuário do JWT, sempre com `status: DRAFT` (um `status` no corpo é ignorado); devolve o veículo completo | `201`, `400`, `401` |
 | `GET` | `/api/v1/vehicles` | Lista paginada dos veículos ativos do usuário do JWT (nunca de outro dono; excluídos por soft delete ficam de fora), sem descrição nem dados de custo | `200`, `400`, `401` |
 | `GET` | `/api/v1/vehicles/{id}` | Detalhe do veículo do usuário: especificações, fotos por `position`, despesas (lançamentos `EXPENSE` do caixa) e `totalCost` (soma no banco). Veículo de outro dono ou removido: `404` (ADR-003) | `200`, `400`, `401`, `404` |
-| `PUT` | `/api/v1/vehicles/{id}` | Substitui todos os campos editáveis (mesmas regras do cadastro; não altera o status); a linha fica travada durante a edição; veículo `SOLD` não é editável (`409`) | `200`, `400`, `401`, `404`, `409` |
+| `PUT` | `/api/v1/vehicles/{id}` | Substitui todos os campos editáveis (mesmas regras do cadastro; não altera o status); a linha fica travada durante a edição (se outra operação a segura por mais de `app.lock.timeout`, 3 s, `409`); veículo `SOLD` não é editável (`409`) | `200`, `400`, `401`, `404`, `409` |
 | `PATCH` | `/api/v1/vehicles/{id}/status` | Corpo `{ "status": ... }`. Só `DRAFT→FOR_SALE`, `FOR_SALE→RESERVED` e `RESERVED→FOR_SALE`; qualquer outra (inclusive `SOLD`, só pelo endpoint de venda) é `409`. UPDATE condicional: corrida também dá `409` | `200`, `400`, `401`, `404`, `409` |
 | `DELETE` | `/api/v1/vehicles/{id}` | Soft delete (`deleted_at = now()`), só de veículo em `DRAFT`; outro status é `409` | `204`, `401`, `404`, `409` |
 
 **Listagem:** filtros opcionais `status` (`DRAFT`, `FOR_SALE`, `RESERVED`, `SOLD`), `brand` (igual, sem diferenciar maiúsculas), `minPrice` e `maxPrice` (sobre `askingPrice`, inclusivos). Paginação `page` (padrão 0) e `size` (padrão 12, de 1 a 50). Ordenação `sort=createdAt,desc` (padrão), `askingPrice` ou `km`, com `,asc` ou `,desc` (sem direção, asc); qualquer outro campo é `400`. Resposta `PageResponse`: `content[]`, `page`, `size`, `totalElements`, `totalPages`. Parâmetro inválido (`sort` fora da lista, `size` > 50, `status` desconhecido, `minPrice` > `maxPrice`) responde `400` com `errors`.
+
+**Formato das respostas:** `askingPrice` sempre com 2 casas (`95000.00`) e `createdAt`/`updatedAt` em UTC (`...Z`), iguais em POST, PUT, PATCH, GET e listagem (`ResponseFormat`).
 
 Cadastro, obrigatórios: `brand`, `model`, `yearFab` (1900 até o ano atual), `yearMod` (igual a `yearFab` ou o seguinte), `km` (≥ 0), `color`, `engine`, `transmission` (`MANUAL`, `AUTOMATIC`, `CVT`), `fuel` (`GASOLINE`, `ETHANOL`, `FLEX`, `DIESEL`, `ELECTRIC`, `HYBRID`, `CNG`), `condition` (`EXCELLENT`, `GOOD`, `REGULAR`) e `askingPrice` (> 0, até 2 casas). Opcional: `description`.
 
@@ -161,7 +163,7 @@ Todo erro responde `application/problem+json`:
 
 - `error` é o reason phrase HTTP e `path` a URI da requisição (também no 401 do resource server).
 - 400 de validação traz `errors`, lista de `{ "field": "email", "message": "..." }` (corpo, parâmetros e `ConstraintViolation`).
-- 404 (`EntityNotFoundException`: inexistente ou de outro usuário, [ADR-003](docs/adr/ADR-003-404-para-recurso-de-outro-usuario.md)), 409 (`DataConflictException` e `DataIntegrityViolationException`, sempre genérico: sem constraint nem SQL), 500 (`"Erro interno — tente novamente."`) e 503 (banco indisponível ao validar a conta na autenticação). Enum inválido no corpo dá 400 com `errors` indicando o campo e os valores aceitos.
+- 404 (`EntityNotFoundException`: inexistente ou de outro usuário, [ADR-003](docs/adr/ADR-003-404-para-recurso-de-outro-usuario.md)), 409 (`DataConflictException`, `DataIntegrityViolationException` e espera por lock além de `app.lock.timeout`, sempre genérico: sem constraint nem SQL), 500 (`"Erro interno — tente novamente."`) e 503 (banco indisponível ao validar a conta na autenticação). Enum inválido no corpo dá 400 com `errors` indicando o campo e os valores aceitos.
 - O `detail` dos erros do Spring (parte ausente, tipo não suportado...) vem em português de `messages.properties`.
 - 404, 405, 406 e 415 seguem o mesmo formato, com `title` em português.
 - **`X-Request-Id`**: toda resposta devolve o header. O cliente pode enviar o próprio id (`[A-Za-z0-9._-]{1,64}`); caso contrário, a API gera um UUID. O mesmo id aparece no corpo dos erros (`requestId`) e em **todas as linhas de log** (`%X{requestId}`), inclusive nas tarefas `@Async`. Ao reportar um problema, informe esse id. O CORS libera o envio e a leitura do header pelo navegador (`allowedHeaders`/`exposedHeaders`).
@@ -202,6 +204,7 @@ PostgreSQL com migrations em `src/main/resources/db/migration`:
 | `V6__add_vehicle_details.sql` | `vehicles`: cor, motor, câmbio e combustível (ENUMs `transmission_type` e `fuel_type`) e CHECKs de ano, km e preço |
 | `V7__vehicle_list_support.sql` | `vehicles.status` NOT NULL, `deleted_at` (soft delete) e índice parcial `(user_id, status, created_at DESC)` da listagem |
 | `V8__token_security_hardening.sql` | Refresh token como hash (`token_hash`, tokens antigos apagados), `users.password_changed_at`, índice único parcial de reset pendente por usuário e índices em `expires_at` |
+| `V9__drop_redundant_indexes.sql` | Remove `idx_users_email`, `idx_users_slug` e `idx_vehicles_user_id` (duplicam o `UNIQUE` e o prefixo do índice da V7; a FK de `vehicles` fica sem índice total, ver backlog #34) |
 
 O Hibernate roda com `ddl-auto: validate`: quem altera o schema é sempre o Flyway.
 

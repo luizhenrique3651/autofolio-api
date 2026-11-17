@@ -2,6 +2,7 @@ package com.autofolio.vehicle.dto;
 
 import com.autofolio.cashflow.domain.CashFlowCategory;
 import com.autofolio.cashflow.domain.CashFlowEntry;
+import com.autofolio.shared.web.ResponseFormat;
 import com.autofolio.vehicle.domain.FuelType;
 import com.autofolio.vehicle.domain.TransmissionType;
 import com.autofolio.vehicle.domain.Vehicle;
@@ -52,7 +53,8 @@ public record VehicleDetailDto(
             LocalDate entryDate, String description) {
 
         static Expense from(CashFlowEntry entry) {
-            return new Expense(entry.getId(), entry.getCategory(), entry.getAmount(),
+            return new Expense(entry.getId(), entry.getCategory(),
+                    ResponseFormat.money(entry.getAmount()),
                     entry.getEntryDate(), entry.getDescription());
         }
     }
@@ -65,9 +67,12 @@ public record VehicleDetailDto(
         return new VehicleDetailDto(vehicle.getId(), vehicle.getStatus(), vehicle.getBrand(),
                 vehicle.getModel(), vehicle.getYearFab(), vehicle.getYearMod(), vehicle.getKm(),
                 vehicle.getColor(), vehicle.getEngine(), vehicle.getTransmission(),
-                vehicle.getFuel(), vehicle.getCondition(), vehicle.getAskingPrice(),
-                vehicle.getDescription(), photos.stream().map(Photo::from).toList(),
-                expenses.stream().map(Expense::from).toList(), totalCost, vehicle.getCreatedAt(),
-                vehicle.getUpdatedAt());
+                vehicle.getFuel(), vehicle.getCondition(),
+                ResponseFormat.money(vehicle.getAskingPrice()), vehicle.getDescription(),
+                photos.stream().map(Photo::from).toList(),
+                expenses.stream().map(Expense::from).toList(),
+                ResponseFormat.money(totalCost),
+                ResponseFormat.utc(vehicle.getCreatedAt()),
+                ResponseFormat.utc(vehicle.getUpdatedAt()));
     }
 }

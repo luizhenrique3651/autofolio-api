@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,7 @@ import com.autofolio.shared.exception.DataConflictException;
 import com.autofolio.shared.exception.EntityNotFoundException;
 import com.autofolio.shared.exception.FieldValidationError;
 import com.autofolio.shared.exception.RequestValidationException;
+import com.autofolio.shared.persistence.LockTimeout;
 import com.autofolio.shared.web.PageResponse;
 import com.autofolio.vehicle.domain.FuelType;
 import com.autofolio.vehicle.domain.TransmissionType;
@@ -78,6 +80,8 @@ class VehicleServiceTest {
     private VehiclePhotoRepository photoRepository;
     @Mock
     private CashFlowEntryRepository cashFlowRepository;
+    @Mock
+    private LockTimeout lockTimeout;
     private VehicleService service;
 
     @BeforeEach
@@ -87,7 +91,7 @@ class VehicleServiceTest {
 
     private VehicleService serviceAt(Clock clock) {
         return new VehicleService(vehicleRepository, photoRepository, cashFlowRepository, clock,
-                new BusinessProperties(ZoneId.of("America/Sao_Paulo")));
+                new BusinessProperties(ZoneId.of("America/Sao_Paulo")), lockTimeout);
     }
 
     private static CreateVehicleRequest request(int yearFab, int yearMod) {
@@ -451,6 +455,9 @@ class VehicleServiceTest {
 
         var response = service.update(USER_ID, VEHICLE_ID, request(2020, 2021));
 
+        var order = inOrder(lockTimeout, vehicleRepository);
+        order.verify(lockTimeout).apply();
+        order.verify(vehicleRepository).findActiveForUpdate(VEHICLE_ID, USER_ID);
         assertThat(vehicle.getBrand()).isEqualTo("Volkswagen");
         assertThat(vehicle.getModel()).isEqualTo("Golf GTI");
         assertThat(vehicle.getYearMod()).isEqualTo(2021);
