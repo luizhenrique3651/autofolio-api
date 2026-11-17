@@ -66,10 +66,10 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev            # API local (Postg
 
 ## 4. Processo de entrega
 
-- **Agentes nunca fazem commit, push, reset ou checkout de arquivos, nem criam branches.** Quem commita é o dono do repositório, ao fim de cada task.
-- **Branches:** cada task numa `feature/AF-XXX` a partir da `develop`, integrada por PR; produção é a `master`. O agente entrega os comandos, o dono executa (ADR-001 §8.7).
-- **Fluxo de cada task:** implementação → revisão de erros do projeto inteiro, **sempre primeiro e sozinha** → revisões de arquitetura, performance e manutenibilidade (em paralelo, só depois da de erros) → revisão geral do tech lead → warnings → QA funcional → commit pelo dono. Mudança de produção feita depois de uma aprovação volta ao ciclo (ADR-001 §8.2).
-- **Várias tasks sem commit entre elas** (quando o dono autoriza): snapshot não destrutivo por task e, no fim, comandos prontos para um commit por task (ADR-001 §8.6). Os scripts `snap.sh` e `taskdiff.sh` ficam em `~/.cache/egeon-autofolio/`.
+- **Commits e PRs:** commit, push e PR pelo dev, merge pelo tech lead: ADR-001 §8.3 e §8.7.
+- **Branches:** cada task numa `feature/AF-XXX` a partir da `develop`, integrada por PR; produção é a `master`. Fluxo completo em ADR-001 §8.7.
+- **Fluxo de cada task:** implementação → revisão de erros do projeto inteiro, **sempre primeiro e sozinha** → revisões de arquitetura, performance e manutenibilidade (em paralelo, só depois da de erros) → revisão geral do tech lead → warnings → QA funcional → commit, PR e merge (ADR-001 §8.7). Mudança de produção feita depois de uma aprovação volta ao ciclo (ADR-001 §8.2).
+- **Várias tasks encadeadas:** um commit por task na mesma branch, PR ao fim da última (ADR-001 §8.6).
 - **Mensagem de commit:** Conventional Commits com o id do card, ex.: `feat(AF-017): implementar listagem de veículos` (ADR-001 §8.5).
 - **Dependência nova** (inclusive plugin de build) só com aprovação explícita do dono (ADR-001 §5.5).
 - **Nunca edite o `.env`** nem o exponha; documente variáveis novas no `.env.example` sem valores reais.

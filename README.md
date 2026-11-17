@@ -300,15 +300,7 @@ As regras obrigatórias de engenharia (logs e rastreabilidade, contrato de erro,
 
 Pendências técnicas e débitos ficam em [docs/backlog.md](docs/backlog.md). Pontos em que a implementação diverge do roadmap por decisão consciente (AF-001 `master`, AF-015 `ProblemDetail`, AF-016 `yearMod` obrigatório, AF-014 502 do upload, AF-018/019 404 em vez de 403) estão na seção "Desvios conscientes do roadmap" da ADR-001 e na [ADR-003](docs/adr/ADR-003-404-para-recurso-de-outro-usuario.md).
 
-**Branches**
-
-| Tipo | Padrão |
-|---|---|
-| Feature | `feature/AF-XXX-descricao` |
-| Fix | `fix/AF-XXX-descricao` |
-| Chore / Docs / Test / Refactor | `chore/…`, `docs/…`, `test/…`, `refactor/…` |
-
-Fluxo: `feature/AF-XXX` → `develop` (PR) → `master`.
+**Branches e PRs:** formato das branches, fluxo `feature/AF-XXX` → `develop` → `master` e merge commit (sem squash) estão na [ADR-001 §8.7](docs/adr/ADR-001-padroes-obrigatorios-de-engenharia.md).
 
 **Commits** ([Conventional Commits](https://www.conventionalcommits.org/) com o id do card):
 
