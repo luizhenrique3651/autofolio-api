@@ -41,6 +41,8 @@ Ficam em [`docs/adr/`](docs/adr/). Hoje:
 | [ADR-002](docs/adr/ADR-002-estilo-de-codigo-checkstyle-google-4-espacos.md) | Google Java Style com indentação de 4 espaços, verificado pelo Checkstyle no build |
 | [ADR-003](docs/adr/ADR-003-404-para-recurso-de-outro-usuario.md) | Recurso de outro usuário responde 404, igual a inexistente |
 | [ADR-004](docs/adr/ADR-004-invalidar-access-token-apos-troca-de-senha.md) | Access token anterior à troca de senha é recusado (`password_changed_at` x `iat`) |
+| [ADR-005](docs/adr/ADR-005-rate-limit-na-aplicacao-com-bucket4j.md) | Rate limit na aplicação com Bucket4j (chave por usuário ou IP, estado em memória por instância) |
+| [ADR-006](docs/adr/ADR-006-desativacao-e-anonimizacao-da-conta-do-vendedor.md) | Desativação reativável por 30 dias e anonimização por job da conta do vendedor |
 
 **Como usar:**
 - **Ao revisar**, cite a regra violada: `viola ADR-001 §1.6`.
@@ -79,7 +81,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev            # API local (Postg
 
 | Item | Local |
 |---|---|
-| Roadmap e cards (AF-XXX), DoD | Cards AF-020 em diante: `doc/AutoFolio_Roadmap_Revisado.md` (critérios revisados com ADRs e backlog; fonte para esses cards). Original, até a AF-019 e para o DoD: `doc/AutoFolio_Roadmap_Sprints.docx`. Ambos fora do git: `doc/` está no `.gitignore`. Versão em texto para agentes: `~/.cache/egeon-autofolio/roadmap.txt` (`textutil -convert txt -stdout doc/AutoFolio_Roadmap_Sprints.docx`). |
+| Roadmap e cards (AF-XXX), DoD | Cards AF-020 em diante: [`docs/roadmap.md`](docs/roadmap.md) (roadmap revisado, versionado: critérios revisados com ADRs e backlog; fonte para esses cards). Original, até a AF-019 e para o DoD: `doc/AutoFolio_Roadmap_Sprints.docx` (fora do git: `doc/` está no `.gitignore`). Versão em texto do original para agentes: `~/.cache/egeon-autofolio/roadmap.txt` (`textutil -convert txt -stdout doc/AutoFolio_Roadmap_Sprints.docx`). |
 | Regras e decisões | `docs/adr/` |
 | Pendências priorizadas | `docs/backlog.md` |
 | Visão, endpoints, contrato de erro, execução | `README.md` |

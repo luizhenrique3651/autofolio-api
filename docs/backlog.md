@@ -25,7 +25,7 @@ Pendências, hardening e débitos técnicos da AutoFolio API que não pertencem 
 
 | # | Item | Prioridade | Sprint / card sugerido | Status |
 |---|---|---|---|---|
-| 31 | Fluxo de PR (ADR-001 §8.7) suspenso enquanto o `gh` não estiver autenticado: por decisão do dono (2026-11-16), os lotes são commitados direto na `develop` local, com a identidade dele, sem PR e sem push. Retomar branch + PR quando o `gh auth login` for feito (e liberar commit/push dos agentes em `.claude/settings.local.json`) | Média | Assim que o dono autenticar o `gh` | Aberto |
+| 31 | Fluxo de PR (ADR-001 §8.7) suspenso enquanto o `gh` não estiver autenticado: por decisão do dono (2026-11-16), os lotes são commitados direto na `develop` local, com a identidade dele, sem PR e sem push. Retomar branch + PR quando o `gh auth login` for feito (e liberar commit/push dos agentes em `.claude/settings.local.json`) As 6 branches locais antigas (`feature/AF-009`..`013`, `feature/login`) já foram apagadas (`git branch -d`, todas merged); **as remotas ficam até o push voltar** e devem ser apagadas então. | Média | Assim que o dono autenticar o `gh` | Aberto |
 
 ## Absorvidos em cards (pendentes)
 
@@ -33,7 +33,7 @@ Itens que saíram da lista aberta porque um card do roadmap revisado os cumpre. 
 
 | Item | Card | Observação |
 |---|---|---|
-| #3, #4: rate limit (forgot-password, `DELETE /users/me`, `PATCH /users/me/password`, login) | Absorvido na AF-043 (`limit_req` do Nginx), verificado na AF-040; o contato da AF-032 usa o mesmo mecanismo; mecanismo pendente de D1 | pendente |
+| #3, #4: rate limit (forgot-password, `DELETE /users/me`, `PATCH /users/me/password`, login, contato) | Absorvido na AF-076 (Bucket4j na aplicação, [ADR-005](adr/ADR-005-rate-limit-na-aplicacao-com-bucket4j.md)); a AF-032 aplica a política `contact`; verificado na AF-040 | pendente |
 | #13: storage genérico em `shared/media` e limite multipart por endpoint | Absorvido na AF-020 | pendente |
 | #14: `public_id` e `UNIQUE(vehicle_id, position)` em `vehicle_photos` | Absorvido na AF-020 (migration nova) | pendente |
 | #15: `SALE` x `VENDA` no cashflow | Absorvido na AF-022: mantém `SALE`; desvio registrado na ADR-001 | pendente |
@@ -48,23 +48,9 @@ Itens que saíram da lista aberta porque um card do roadmap revisado os cumpre. 
 | #26: mídia de veículo soft-deleted | Absorvido na AF-020/021 | pendente |
 | #27: helper de paginação em `shared/web` | Absorvido na AF-024 | pendente |
 | 9e: `-javaagent` do `byte-buddy-agent` com cache limpo | Absorvido na AF-044 (CI) | pendente |
-| #8: reativação e anonimização LGPD do vendedor | Virou a decisão D3 (card novo na Sprint 4) | pendente |
-| 9c: `maven-enforcer-plugin` | Virou a decisão D2 | pendente |
+| #8: reativação e anonimização LGPD do vendedor | Absorvido na AF-075 ([ADR-006](adr/ADR-006-desativacao-e-anonimizacao-da-conta-do-vendedor.md)) | pendente |
+| 9c: `maven-enforcer-plugin` | Aprovado pelo dono; absorvido na AF-044 | pendente |
 | #33: forgot-password concorrente loga ERROR esperado de `uq_password_reset_tokens_pending_user` (alertas: filtrar o ERROR ou evitar a violação; vários e-mails em pedidos simultâneos) | AF-046 | pendente: fica aberto na AF-046 |
-
-## Decisões do dono
-
-Cada item tem opções e recomendação; a decisão do dono vira ADR ou emenda de ADR e o item sai daqui. Contexto: revisão do roadmap (`doc/AutoFolio_Roadmap_Revisado.md`).
-
-| # | Decisão | Opções | Recomendação | Afeta |
-|---|---|---|---|---|
-| D1 | Onde implementar o rate limit (login, forgot-password, `DELETE /users/me`, `PATCH /users/me/password`, contato do portfólio; ex-#3 e #4) | (a) Nginx `limit_req`; (b) Bucket4j na aplicação (dependência nova, ADR-001 §5.5) | **(a) Nginx**: sem dependência nova, barra antes do Tomcat, uma só configuração; limite por IP da conexão no Nginx (a borda), sem depender de `X-Forwarded-*`. Bucket4j só se um dia for preciso limitar por usuário | AF-032, AF-040, AF-043 |
-| D2 | `maven-enforcer-plugin` com Java `[21,22)` (ex-9c; o Maven do Homebrew roda em Java 26 e quebra o Byte Buddy). Plugin novo, ADR-001 §5.5 | (a) aprovar; (b) manter só a orientação no README/AGENTS.md | **(a) aprovar**, antes da AF-044 (CI): falha rápida e mensagem clara em vez de erro obscuro do Mockito | AF-044 |
-| D3 | Reativação e anonimização LGPD da conta do vendedor (ex-#8) | (a) só desativação reativável; (b) desativação reativável por 30 dias e anonimização por job agendado; (c) anonimização imediata | **(b)**, como card novo na Sprint 4: `DELETE /users/me` já desativa; reativação por login/endpoint dentro de 30 dias; após o prazo, job no molde do `ExpiredTokenCleaner` anonimiza (preserva vendas e clientes do vendedor sem dado pessoal) | card novo (Sprint 4), AF-030/031 (conta inativa → 404) |
-| D4 | Thymeleaf nos templates de e-mail (AF-033). Dependência nova, ADR-001 §5.5 | (a) aprovar `spring-boot-starter-thymeleaf`; (b) templates em `String`/text block no código | **(a) aprovar**: é o previsto no card, escapa HTML por padrão e separa texto de código | AF-033 |
-| D5 | Branches antigas `feature/AF-009`..`013` e `feature/login` | (a) apagar após confirmar que estão na `develop`; (b) manter | **(a)**, local e remoto, depois de `git branch --merged develop` confirmar cada uma | housekeeping |
-| D6 | Versionar o roadmap revisado em `docs/` (hoje em `doc/`, gitignorado) | (a) versionar; (b) manter fora do git | **(a)** se o dono não considerar o conteúdo sensível: os cards são fonte para os agentes e hoje só existem na máquina dele. Se (b), manter o cache em texto atualizado | AGENTS.md §5, README |
-| D7 | Biblioteca de exportação CSV/PDF (AF-037). Dependência nova, ADR-001 §5.5 | (a) CSV manual (sem lib) + OpenPDF (LGPL/MPL, fork do iText 4); (b) OpenCSV + OpenPDF; (c) iText 7+ (AGPL, exige licença comercial para uso fechado) | **(a)**: CSV com BOM e escape é trivial de escrever e testar, só o PDF precisa de lib; OpenPDF tem licença compatível com produto fechado. Evitar iText 7+ pela AGPL | AF-037, AF-038 |
 
 ## Histórico (feito)
 
@@ -98,3 +84,10 @@ Cada item tem opções e recomendação; a decisão do dono vira ADR ou emenda d
 | H26 | Lock timeout em `FOR UPDATE` (#28) | `LockTimeout.apply()` faz `set_config('lock_timeout', ..., true)` (equivale a `SET LOCAL`) antes do `findActiveForUpdate`: o Hibernate não aplica timeout positivo em `FOR UPDATE` no PostgreSQL, então a dica JPA não serve. `app.lock.timeout` (padrão 3 s, `LockProperties`). `PessimisticLockingFailureException`/`PessimisticLockException`/`LockTimeoutException` → 409 no `GlobalExceptionHandler`, com WARN sem a mensagem do driver; a venda da AF-023 reusa o mesmo par (lote L3) |
 | H27 | Serialização uniforme do veículo (#29) | `ResponseFormat.money` (escala 2) e `.utc` aplicados nos DTOs de veículo e em `UserMeResponse.createdAt`. Escolhido normalizar no DTO e não `spring.jackson.time-zone=UTC`: essa propriedade só vale para `Date`/`Calendar` e para `java.time` sob `WRITE_DATES_WITH_CONTEXT_TIME_ZONE`, mudaria todos os endpoints de uma vez e não resolveria a escala do preço. O DTO é determinístico e local; novo DTO com dinheiro/data deve usar `ResponseFormat`. IT com JVM em `America/Manaus` compara POST/PUT/PATCH/GET/listagem (lote L3) |
 | H28 | Entidades e repositórios de usuário/perfil movidos de `auth` para `user` (#12, lote L4) | `User`, `UserProfile`, `UserRepository`, `UserProfileRepository` e `AccountState` agora em `user.domain`/`user.repository`. `RefreshToken`, `PasswordResetToken` e seus repositórios ficam em `auth`: só `auth` os usa, são o domínio de sessão/recuperação de senha. O ciclo de pacotes `auth` ↔ `user` resultante está no #35 |
+| H46 | D1 rate limit | Decidido pelo dono: **Bucket4j na aplicação** (contra a recomendação da revisão do roadmap (techlead), que era o Nginx `limit_req`). [ADR-005](adr/ADR-005-rate-limit-na-aplicacao-com-bucket4j.md); card **AF-076**; dependência aprovada na ADR-001 §5.5 |
+| H47 | D2 `maven-enforcer-plugin` Java `[21,22)` (ex-9c) | Aprovado; entra na **AF-044**; registrado na ADR-001 §5.5 |
+| H48 | D3 reativação e anonimização LGPD do vendedor (ex-#8) | Decidido: desativação reativável por 30 dias e anonimização por job. [ADR-006](adr/ADR-006-desativacao-e-anonimizacao-da-conta-do-vendedor.md); card novo **AF-075** (Sprint 4), ligado às AF-030/031 |
+| H49 | D4 Thymeleaf nos templates de e-mail | Aprovado (`spring-boot-starter-thymeleaf`); **AF-033**; ADR-001 §5.5 |
+| H50 | D5 branches antigas `feature/AF-009`..`013` e `feature/login` | As 6 locais foram apagadas pelo dono (`git branch -d`, todas merged); as remotas aguardam o push voltar (nota no #31) |
+| H51 | D6 versionar o roadmap revisado | Decidido: versionado em [`docs/roadmap.md`](roadmap.md); o `.docx` original continua em `doc/`, fora do git |
+| H52 | D7 biblioteca de exportação CSV/PDF | Decidido: **Apache Commons CSV + OpenPDF** (opção diferente das listadas); **AF-037/038**; ADR-001 §5.5 |

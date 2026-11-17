@@ -81,6 +81,15 @@ As regras abaixo são **obrigatórias**. Revisões devem tratar qualquer violaç
 3. **Cada configuração tem o default em um só lugar** (yml ou constante), nunca duplicado em `@Value`.
 4. **O `.env.example` lista todas as variáveis** usadas por qualquer profile, sem valores reais. O `.env` nunca é commitado nem editado por agentes.
 5. **Dependência nova só com aprovação explícita do dono do repositório.**
+   **Aprovações já concedidas pelo dono** (a dependência só entra no pom no card indicado; qualquer outra continua exigindo nova aprovação):
+
+   | Dependência | Card | Origem |
+   |---|---|---|
+   | `spring-retry` + `spring-aspects` | AF-020 | retry no upload ao Cloudinary (backlog #20) |
+   | `com.bucket4j:bucket4j-core` | AF-076 | [ADR-005](ADR-005-rate-limit-na-aplicacao-com-bucket4j.md) |
+   | `maven-enforcer-plugin` (Java `[21,22)`) | AF-044 | backlog 9c |
+   | `spring-boot-starter-thymeleaf` | AF-033 | templates de e-mail |
+   | `org.apache.commons:commons-csv` e OpenPDF | AF-037/AF-038 | exportação CSV/PDF; iText 7+ descartado (AGPL) |
 6. **Toda mudança de schema é uma migration Flyway nova.** Migrations aplicadas nunca são editadas. O Hibernate roda com `ddl-auto: validate`.
 
 ### 6. Testes
