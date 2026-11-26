@@ -81,9 +81,10 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev            # API local (Postg
 
 | Item | Local |
 |---|---|
-| Roadmap e cards (AF-XXX), DoD | Cards AF-020 em diante: [`docs/roadmap.md`](docs/roadmap.md) (roadmap revisado, versionado: critérios revisados com ADRs e backlog; fonte para esses cards). Original, até a AF-019 e para o DoD: `doc/AutoFolio_Roadmap_Sprints.docx` (fora do git: `doc/` está no `.gitignore`). Versão em texto do original para agentes: `~/.cache/egeon-autofolio/roadmap.txt` (`textutil -convert txt -stdout doc/AutoFolio_Roadmap_Sprints.docx`). |
+| Roadmap e cards (AF-XXX), DoD | [`docs/roadmap.md`](docs/roadmap.md) (roadmap revisado, versionado): **DoD e convenção de commits (seção 2A)** e os cards AF-020 em diante, com critérios revisados por ADRs e backlog. Original, **só para os cards até a AF-019**: `doc/AutoFolio_Roadmap_Sprints.docx` (fora do git: `doc/` está no `.gitignore`). Versão em texto do original para agentes: `~/.cache/egeon-autofolio/roadmap.txt` (`textutil -convert txt -stdout doc/AutoFolio_Roadmap_Sprints.docx`). |
 | Regras e decisões | `docs/adr/` |
 | Pendências priorizadas | `docs/backlog.md` |
+| Bancada Egeon: recriar em outra máquina e onde o trabalho parou | `docs/egeon/recriar-bancada.md` e `docs/egeon/contexto.md` (o maestro lê o contexto ao chegar e o atualiza ao sair) |
 | Visão, endpoints, contrato de erro, execução | `README.md` |
 | Skills técnicas de referência | `../autofolio-*/SKILL.md` (backend-architect, concurrency-performance, quality-assurance, devops-media, frontend-expert) |
 | Migrations | `src/main/resources/db/migration` (`V1`…; nunca edite uma já aplicada) |

@@ -1,7 +1,7 @@
 # AutoFolio — Roadmap revisado (cards AF-020 em diante)
 
 > Revisão do `AutoFolio_Roadmap_Sprints.docx` (que continua sendo o **original**, em `doc/`, fora do git) para os cards AF-020 a AF-047, mais o AF-051, e dois cards novos (AF-075 e AF-076). Este arquivo é versionado em `docs/roadmap.md` (decisão do dono, antiga D6).
-> Fontes: roadmap em texto (`~/.cache/egeon-autofolio/roadmap.txt`), ADR-001 a ADR-006, `docs/backlog.md` (itens `#N` e Histórico `H`). O DoD (§2.3) e a convenção de commits (§2.4) do original continuam valendo, com as alterações do item 3 da seção 2 abaixo.
+> Fontes: roadmap em texto (`~/.cache/egeon-autofolio/roadmap.txt`), ADR-001 a ADR-006, `docs/backlog.md` (itens `#N` e Histórico `H`). O DoD (§2.3 do original) e a convenção de commits (§2.4) foram transcritos na **seção 2A** abaixo, com a alteração do item 3 da seção 2 já aplicada; o `.docx` só é necessário para os cards até a AF-019.
 
 **Legenda de origem** (cada mudança de critério carrega a sua): `[ADR-001 §x]`, `[ADR-003]`, `[#N]` item do backlog absorvido, `[H n]` item do Histórico, `[desvio]` diverge do card e está registrado na ADR-001, `[D n]` decisão pendente do dono no backlog, `[novo]` critério criado nesta revisão, `[revisão]` e `[revisão 3]` mudança de texto do card (a 3 é a do DoD/Swagger, item 3 da seção 2).
 
@@ -30,6 +30,35 @@
 Todas as decisões do dono (D1 a D7) estão resolvidas: ver ADR-005, ADR-006 e a emenda da ADR-001 §5.5.
 
 **Absorções do backlog nesta revisão** (saem do backlog aberto para a seção "Absorvidos em cards (pendentes)" e só vão ao Histórico na entrega do card): #3, #4, #13, #14, #15, #16, #17, #18, #19, #20, #21, #22, #25, #26, #27, 9e e #33 (AF-046, fica aberto lá); #8 virou a ADR-006 (card AF-075). Mantidos abertos: #31, #32, #34, #35, 9f; 9c foi aprovado (AF-044).
+
+## 2A. DoD e convenção de commits (transcritos do original, §2.3 e §2.4)
+
+Estas duas seções existiam só no `.docx`. Passam a ser lidas **aqui**, já com a alteração do item 3 da seção 2 aplicada; o `.docx` fica só para os cards até a AF-019.
+
+### Definition of Done (original §2.3, revisado)
+
+Uma task só está pronta quando:
+- Código na branch `feature/AF-XXX`, a partir da `develop`, e PR para a `develop` sem conflitos (merge pelo techlead, ADR-001 §8.7). Enquanto o `gh` não estiver autenticado (backlog #31), o maestro commita direto na `develop` local, depois do QA.
+- Critérios de aceite do card verificados.
+- Testes unitários da lógica de negócio (Services), cobertura ≥ 80% em linhas e branches por `*Service` (JaCoCo no `mvn verify`), nomes `given_when_then`. `[ADR-001 §6.8]`
+- Nenhuma violação de lint ou formatação: `mvn checkstyle:check` com 0 violações (Google Style, 4 espaços, ADR-002); no frontend, eslint.
+- **Swagger:** todo endpoint novo documentado com `@Operation` e `@ApiResponse`, **a partir da AF-020**; a AF-035 cobre só o retroativo (controllers até a AF-019). (O original exigia o Swagger em todo card.)
+- Suíte oficial e `mvn verify` verdes e nada fora do escopo do card alterado (AGENTS.md §3).
+
+### Branches e commits (original §2.4)
+
+| Tipo | Padrão de branch | Exemplo de commit |
+|---|---|---|
+| Feature | `feature/AF-XXX-descricao` | `feat(AF-017): implementar listagem de veículos` |
+| Fix | `fix/AF-XXX-descricao` | `fix(AF-025): reverter status do veículo em erro de venda` |
+| Chore | `chore/AF-XXX-descricao` | `chore(AF-003): configurar docker-compose local` |
+| Docs | `docs/AF-XXX-descricao` | `docs(AF-045): documentar o VehicleController` |
+| Test | `test/AF-XXX-descricao` | `test(AF-046): testes unitários do SaleService` |
+| Refactor | `refactor/AF-XXX-descricao` | `refactor(AF-020): extrair CashFlowFactory do SaleService` |
+
+**Formato de branch vigente: ADR-001 §8.7** (`feature/AF-XXX` com sufixo opcional, `fix/<assunto>` e `chore/<assunto>` para backlog, `feature/AF-XXX-AF-YYY` para tasks encadeadas). A coluna de branch acima é a do original e vale só onde não conflitar com a ADR.
+
+Mensagem em Conventional Commits com o id do card (ADR-001 §8.5), em português como nos commits existentes. Um commit por task (ADR-001 §8.6).
 
 ---
 
