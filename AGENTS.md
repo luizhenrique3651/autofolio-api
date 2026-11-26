@@ -69,7 +69,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev            # API local (Postg
 
 ## 4. Processo de entrega
 
-- **Commits e PRs:** commit, push e PR pelo dev, merge pelo tech lead: ADR-001 §8.3 e §8.7.
+- **Commits e PRs:** commit e PR pelo dev, merge pelo tech lead; **push é sempre do dono**, nenhum agente faz push: ADR-001 §8.3, §8.7 e §8.8.
 - **Branches:** cada task numa `feature/AF-XXX` a partir da `develop`, integrada por PR; produção é a `master`. Fluxo completo em ADR-001 §8.7.
 - **Fluxo de cada task:** implementação → revisão de erros do projeto inteiro, **sempre primeiro e sozinha** → revisões de arquitetura, performance e manutenibilidade (em paralelo, só depois da de erros) → revisão geral do tech lead → warnings → QA funcional → commit, PR e merge (ADR-001 §8.7). Mudança de produção feita depois de uma aprovação volta ao ciclo (ADR-001 §8.2).
 - **Várias tasks encadeadas:** um commit por task na mesma branch, PR ao fim da última (ADR-001 §8.6).

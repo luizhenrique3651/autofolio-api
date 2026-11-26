@@ -2,7 +2,7 @@
 
 Este é o documento de passagem do trabalho da bancada Egeon na autofolio-api. Ele vai e volta entre as máquinas dentro do git:
 
-- quem **sai** atualiza o arquivo, commita e faz push;
+- quem **sai** atualiza o arquivo e commita, e o dono faz o push;
 - quem **chega** faz pull e lê o arquivo antes de qualquer coisa.
 
 Como recriar a bancada numa máquina nova: [`recriar-bancada.md`](recriar-bancada.md).
@@ -27,8 +27,8 @@ Como recriar a bancada numa máquina nova: [`recriar-bancada.md`](recriar-bancad
    - Registre em **Estado atual** em que etapa do ciclo a task parou (C1 do manual) e o que cada agente já entregou. Os agentes da outra máquina não terão a conversa.
 2. Reescreva **Estado atual** (seção abaixo) e acrescente uma linha ao **Diário**.
 3. Commite só este arquivo (e o wip, se houver): `docs(handoff): passagem <origem> -> <destino> (<task ou fase>)`. O commit leva a identidade git do dono, sem `Co-Authored-By`.
-4. Faça `git push origin develop`, **sem force**, e confira com `git status -sb` que não sobrou `ahead`.
-5. Diga ao dono que a passagem está no remoto, com o hash do commit.
+4. Não faça push: o push é do dono (ADR-001 §8.8). Peça a ele que rode `git push origin develop` e confira depois, com `git status -sb`, que não sobrou `ahead`.
+5. Diga ao dono que a passagem está commitada, com o hash, e lembre-o de fazer o push antes de trocar de máquina.
 
 ### Regras
 
@@ -59,7 +59,7 @@ Como recriar a bancada numa máquina nova: [`recriar-bancada.md`](recriar-bancad
 - **Modo git:** temporário.
   - O maestro commita na develop depois do QA.
   - Sem branch e sem PR.
-  - Push só na passagem de máquina.
+  - Push sempre pelo dono (ADR-001 §8.8).
 - **Ambiente da máquina que chega (Linux):** primeira vez. Siga a Parte A do `recriar-bancada.md`, incluindo `.env`, Qodana e `mvn verify` verde, antes de montar a bancada.
 
 ---
